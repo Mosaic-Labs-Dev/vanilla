@@ -592,9 +592,9 @@ C119:
 
 C120:
   name: Share of the student's own reading time below which an explanation counts as not read
-  description: An explanation taking less than this share of the student's own typical time for as many words counts as not read (ADR-0160). No source sets it; TBD (#852). While unset, no explanation is classified as read or not read; its time is only recorded.
+  description: An explanation taking less than this share of the student's own typical time for as many words counts as not read (ADR-0160). Proposed 0.5, from the skimming boundary at about twice a reader's own rate (Rayner et al. 2016, doi:10.1177/1529100615623267); transfer to tutor explanations unverified (docs/research/851-852-explain-signals.md). Without the student's own pace, no explanation is classified.
   group: C
   type: number
   min: 0
   max: 1
-  value: null
+  value: 0.5

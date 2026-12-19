@@ -5,7 +5,7 @@
 - **Deciders:** Pending maintainer review
 - **Supersedes:** None. It settles what "skip and explain" means for [#147](https://github.com/Mosaic-Labs-Dev/vanilla/issues/147), within [ADR-0014](0014-confidence-signals.md) and [ADR-0159](0159-diagnose-the-faulty-step-only.md).
 - **Superseded by:** None
-- **Parameters:** C120 (TBD)
+- **Parameters:** C120 (proposed 0.5, [research note](../research/851-852-explain-signals.md)), C121 (TBD)
 
 ## Context
 

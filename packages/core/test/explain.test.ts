@@ -188,8 +188,8 @@ describe("explanation reading time (ADR-0160)", () => {
     expect(explanationReading({ timeSpentMs: 20_000, words: 100 }, 300, 0.5)).toBe("read");
   });
 
-  it("has no cut-off until C120 is set", async () => {
-    expect(notReadBelow(await loadTunables())).toBeNull();
+  it("reads the cut-off from C120", async () => {
+    expect(notReadBelow(await loadTunables())).toBe(0.5);
     expect(wordCount("  one two\nthree ")).toBe(3);
   });
 });
