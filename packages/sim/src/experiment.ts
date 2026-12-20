@@ -40,6 +40,8 @@ export interface Cell {
   batching?: Batching;
   /** Early quitting (#572); left out means nobody quits early. */
   quit?: QuitModel;
+  /** Count prepared-question waste (#145); one question at a time only. */
+  prefetch?: boolean;
 }
 
 export interface Row extends RunResult {
@@ -215,6 +217,7 @@ export function runCells(
         ...(cell.markingError ? { markingError: cell.markingError } : {}),
         ...(cell.batching ? { batching: cell.batching } : {}),
         ...(cell.quit ? { quit: cell.quit } : {}),
+        ...(cell.prefetch ? { prefetch: true } : {}),
       });
       const row: Row = {
         ...result,

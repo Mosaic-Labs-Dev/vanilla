@@ -25,6 +25,13 @@ import {
 } from "@vanilla/core";
 import { emptyBatchStats, validateBatching, type BatchStats, type Batching } from "./batching.js";
 import { choose, chooseFrom, optionsFor, type Policy } from "./policies.js";
+import {
+  emptyPrefetchCounts,
+  keyOf,
+  tallyGuess,
+  type PrefetchCounts,
+  type StepGuess,
+} from "./prefetch.js";
 import { quitChance, validateQuitModel, type QuitModel } from "./quitting.js";
 import { mixSeed, normal, pick as pickFrom, seeded } from "./random.js";
 import { DAY_MINUTES_LOG_SD, trueExpectedMarks, type TrueStudent } from "./students.js";
@@ -127,6 +134,13 @@ export interface RunConfig {
    * ends the session at once, with no end-on-win question.
    */
   quit?: QuitModel;
+  /**
+   * Count how often a question prepared during the previous answer would be
+   * thrown away (#145). Picks the same way as without it, but each step's pick
+   * draws from its own seeded stream, so its draws differ from a run without
+   * the count. One-at-a-time runs only.
+   */
+  prefetch?: boolean;
 }
 
 export interface RunResult {
@@ -159,6 +173,8 @@ export interface RunResult {
   batchStats?: BatchStats;
   /** Sessions the student ended early; only for runs with quitting on (#572). */
   earlyQuits?: number;
+  /** Counts of prepared-question waste; only for runs with `prefetch` on (#145). */
+  prefetch?: PrefetchCounts;
 }
 
 /** Runs one student under one rule. The student object is copied, not changed. */
@@ -195,6 +211,13 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
   const batchSize = batching?.size ?? 1;
   const showTime = batching?.mode === "show-time";
   const batchStats = batching ? emptyBatchStats() : undefined;
+  if (config.prefetch && batching) {
+    throw new Error("prefetch counts one-at-a-time runs only; leave batching off");
+  }
+  const prefetch = config.prefetch ? emptyPrefetchCounts() : undefined;
+  // The guesses made during the last answer, and the draws every pick of a step shares.
+  let guess: { shared: StepGuess; mean: StepGuess } | undefined;
+  let stepRandom: (() => number) | undefined;
 
   const result: RunResult = {
     examMarks: 0,
@@ -251,6 +274,7 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
     let quitEarly = false;
 
     while (used < available) {
+      if (prefetch) stepRandom = seeded(mixSeed(config.seed, 8, result.questions));
       // Breaks (ADR-0060).
       const wantBreak =
         config.breaks === "fixed"
@@ -318,6 +342,15 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
         if (config.followStopRule && asked > 0) break;
       }
 
+      if (prefetch && guess) {
+        prefetch.steps++;
+        const shown = keyOf(pick)!;
+        tallyGuess(prefetch.shared, guess.shared, shown);
+        tallyGuess(prefetch.mean, guess.mean, shown);
+        guess = undefined;
+      }
+      if (prefetch) guess = guessAhead(pick, now, believedFocus);
+
       if (previous !== undefined) {
         const hops = hopsFrom(previous, items, s.hopCap).get(pick.itemId) ?? s.hopCap;
         hopTotal += hops;
@@ -332,6 +365,7 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
       learnFromAnswer(pick, outcome, now);
       previous = pick.itemId;
       lastCorrect = outcome.marked;
+      if (prefetch && outcome.marked) prefetch.marksRight++;
       asked++;
       result.questions++;
       if (pick.lessonFormat) result.lessons++;
@@ -351,6 +385,10 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
         }
       }
     }
+
+    if (prefetch && guess) prefetch.sessionEnds++;
+    guess = undefined;
+    stepRandom = undefined;
 
     // Prepared questions left at the end of a session are discarded.
     if (batchStats) batchStats.unshown += prepared.length + (pending?.batch.length ?? 0);
@@ -407,7 +445,45 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
   result.calibrationError = result.questions > 0 ? calibrationTotal / result.questions : 0;
   if (batchStats) result.batchStats = batchStats;
   if (config.quit) result.earlyQuits = earlyQuits;
+  if (prefetch) result.prefetch = prefetch;
   return result;
+
+  /**
+   * While `pick` is being answered: the next pick after a right mark and after
+   * a wrong mark, as the app could work them out before the answer arrives.
+   * The answer's own time and the speed estimate's update are unknown then, so
+   * the question's expected minutes stand in for the time and the speed
+   * estimate stays as it is. Beliefs are put back afterwards.
+   */
+  function guessAhead(pick: Candidate, now: Date, focus: number) {
+    const later = new Date(now.getTime() + pick.minutes * MINUTE);
+    const laterFocus = focusAfterWork(focus, pick.minutes, config.focus);
+    const predicted =
+      s.questionMinutes[pick.questionFormat] *
+      Math.exp(s.difficultySlope * items.get(pick.itemId)!.difficulty);
+    const savedBelief = beliefs.get(pick.itemId)!;
+    const savedSpeed = logSpeed;
+    const next = (marked: boolean, mode: "shared" | "mean") => {
+      learnFromAnswer(pick, { marked, answerMinutes: predicted }, later);
+      logSpeed = savedSpeed;
+      const ctx = context(later, pick.itemId, laterFocus);
+      const picked = choose(config.policy, {
+        ...ctx,
+        options: mode === "mean" ? { ...ctx.options, sampling: "mean" } : ctx.options,
+        // The same draws the real next pick will use, or none (posterior means).
+        random: seeded(mixSeed(config.seed, 8, result.questions + 1)),
+      });
+      beliefs.set(pick.itemId, savedBelief);
+      return keyOf(picked);
+    };
+    const predictedRight = pick.chanceRightNow >= 0.5;
+    const make = (mode: "shared" | "mean"): StepGuess => ({
+      ifRight: next(true, mode),
+      ifWrong: next(false, mode),
+      predictedRight,
+    });
+    return { shared: make("shared"), mean: make("mean") };
+  }
 
   /**
    * The items of the next batch, from one scoring call: each pick is the
@@ -489,7 +565,7 @@ export function runStudent(original: TrueStudent, config: RunConfig): RunResult 
       focus: effects,
       settings: s,
       options,
-      random: pickRandom,
+      random: stepRandom ?? pickRandom,
     };
   }
 
