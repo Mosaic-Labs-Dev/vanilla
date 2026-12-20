@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   buildCoursePass,
   CourseBuildReplies,
+  CourseFilesError,
   CourseInputError,
   courseCopy,
   initialCourse,
@@ -43,6 +44,8 @@ export const COURSE_INSTRUCTIONS =
   "To build the learner's course, call build_course with the folder of their lecture PDFs, syllabus and past papers. " +
   "It returns model requests: answer each one exactly as its system text asks (usually only JSON), " +
   "then call build_course again with the same folder and your replies. Repeat until it says the course is built. " +
+  "If it says some files cannot be used (a second syllabus, mark schemes, supervision sheets), call it again " +
+  "with their names in `skip`; the learner does not need to move any files. " +
   "Do not show the requests to the learner; tell them briefly that the course is being built. " +
   "For a second course (another paper), give it a new `course` name and keep that name on every call. " +
   "Every reply is saved as soon as it is sent, so a build can continue in a new chat: if this chat is " +
@@ -118,9 +121,16 @@ export function registerCourseTool(
           )
           .optional()
           .describe("Your replies to the requests from the last call"),
+        skip: z
+          .array(z.string())
+          .optional()
+          .describe(
+            "File names in the folder to leave out, such as a second syllabus or a mark scheme. " +
+              "Keep the same list on every call.",
+          ),
       }),
     },
-    async ({ course, folder, replies }) => {
+    async ({ course, folder, replies, skip }) => {
       const store = new CourseBuildReplies(db, new TutorLog(db).localLearner());
       for (const r of replies ?? []) store.put(r.id, r.text);
       const name = course ?? DEFAULT_COURSE;
@@ -140,12 +150,20 @@ export function registerCourseTool(
               "To build another course, call build_course with a new `course` name.",
           );
         }
-        const documents = await readFolder(folder);
+        const skipped = new Set(skip ?? []);
+        const all = await readFolder(folder);
+        const documents = all.filter((d) => !skipped.has(d.name));
+        const unknown = [...skipped].filter((n) => !all.some((d) => d.name === n));
+        const note =
+          (skipped.size > unknown.length
+            ? `Left out as asked: ${[...skipped].filter((n) => !unknown.includes(n)).join(", ")}. `
+            : "") +
+          (unknown.length ? `No file named ${unknown.join(", ")} was found to skip. ` : "");
         if (!documents.length) return text("No PDF or text files were found in that folder.");
         const pass = await buildCoursePass(documents, store, writer.save, { tunables });
         if (pass.status === "built")
           return text(
-            `The course ${name} is built: ${pass.items} topics and ${pass.edges} prerequisite links. ` +
+            `${note}The course ${name} is built: ${pass.items} topics and ${pass.edges} prerequisite links. ` +
               "Call review_course to check it with the learner; they can start revising with study_next.",
           );
         return {
@@ -153,12 +171,18 @@ export function registerCourseTool(
             {
               type: "text" as const,
               text:
+                note +
                 `${pass.answered} requests answered so far (all saved; the build can continue in a new chat). ` +
                 "Answer these and call build_course again with the same folder and your replies:\n\n" +
                 pass.pending
                   .map(
                     (p) =>
-                      `### Request ${p.id}\n[system]\n${p.request.system ?? ""}\n` +
+                      `### Request ${p.id}\n` +
+                      (p.problems?.length
+                        ? "Your earlier reply to this request failed checks. Answer it again and fix: " +
+                          `${p.problems.join(" ")}\n`
+                        : "") +
+                      `[system]\n${p.request.system ?? ""}\n` +
                       p.request.messages.map((m) => `[${m.role}]\n${m.content}`).join("\n"),
                   )
                   .join("\n\n"),
@@ -167,6 +191,12 @@ export function registerCourseTool(
           structuredContent: { answered: pass.answered, pending: pass.pending },
         };
       } catch (error) {
+        if (error instanceof CourseFilesError)
+          return text(
+            `${error.message} To go on without them, call build_course again with the same folder ` +
+              `and \`skip\` set to the file names to leave out (${error.files.map((f) => JSON.stringify(f)).join(", ")} ` +
+              "are the files involved; for a second syllabus keep one of them).",
+          );
         if (error instanceof CourseInputError) return text(error.message);
         throw error;
       }

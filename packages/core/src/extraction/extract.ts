@@ -84,12 +84,29 @@ export interface ExtractionOptions {
 /** Only fixed guidance is safe to display. Never forward an underlying model error. */
 export class CourseInputError extends Error {}
 
+/**
+ * Some chosen files can't be used together. `files` names them so a host can
+ * offer to leave them out. The message holds only file names the student chose.
+ */
+export class CourseFilesError extends CourseInputError {
+  constructor(
+    message: string,
+    readonly files: string[],
+  ) {
+    super(message);
+  }
+}
+
 /** Display only the message. Problems and paper results can contain private upload data. */
 export class CourseValidationError extends CourseInputError {
   constructor(
     message: string,
     readonly problems: MapProblem[],
     readonly papers: PaperResult[] = [],
+    /** The lecture whose reply failed its own checks, when one did. */
+    readonly fileName?: string,
+    /** Plain-language problems with that lecture's reply, for asking the model again. */
+    readonly details: string[] = [],
   ) {
     super(message);
   }
@@ -192,7 +209,10 @@ export async function extractMap(
     return b.number === null ? -1 : a.number - b.number;
   });
   if (!lectures.length) throw new CourseInputError("Include at least one lecture.");
-  if (selected("syllabus").length > 1) throw new CourseInputError("Select only one syllabus.");
+  if (selected("syllabus").length > 1) {
+    const names = selected("syllabus").map((f) => f.fileName);
+    throw new CourseFilesError(`Select only one syllabus. Found ${names.join(", ")}.`, names);
+  }
   if (files.some((file) => file.kind !== "past-paper" && file.reservation)) {
     throw new CourseInputError("Only a past paper can be saved for timed conditions.");
   }
@@ -200,8 +220,10 @@ export async function extractMap(
     throw new CourseInputError("Supply an exam year for each past paper.");
   }
   if (selected("mark-scheme").length || selected("supervision").length) {
-    throw new CourseInputError(
-      "Mark schemes and supervision sheets are not supported yet. Exclude them to continue.",
+    const names = [...selected("mark-scheme"), ...selected("supervision")].map((f) => f.fileName);
+    throw new CourseFilesError(
+      `Mark schemes and supervision sheets are not supported yet. Exclude them to continue: ${names.join(", ")}.`,
+      names,
     );
   }
 
@@ -227,7 +249,13 @@ export async function extractMap(
           const reason = problems.some((p) => p.kind === "passage")
             ? "The source passages could not be verified."
             : "The section references could not be verified.";
-          throw new CourseValidationError(guidance(reason), problems);
+          throw new CourseValidationError(
+            guidance(reason),
+            problems,
+            [],
+            doc.name,
+            problemDetails(lecture, problems),
+          );
         }
       };
       const read = () =>
@@ -336,6 +364,23 @@ export async function extractMap(
     sourcePages: documents.map((d) => ({ fileName: d.name, pages: d.pages })),
   });
   return map;
+}
+
+/** Says what is wrong with a lecture's reply, so the model can correct it. */
+function problemDetails(lecture: LectureItems, problems: MapProblem[]): string[] {
+  const quotes = new Map(lecture.items.map((item) => [item.id, item.sourceQuote ?? ""]));
+  return problems.map((problem) => {
+    if (problem.kind === "passage") {
+      const quote = (quotes.get(problem.itemId) ?? "").trim();
+      const shown = quote.length > 80 ? `…${quote.slice(-80)}` : quote;
+      return `passage not found: '${shown}'. Copy it exactly from the lecture text, on a page you cite.`;
+    }
+    if (problem.kind === "section")
+      return `section pages out of range: '${problem.title}'. Use page numbers that exist in the lecture.`;
+    if (problem.kind === "orphan")
+      return `item '${problem.itemId}' is in no section. Give every item a section.`;
+    return "the reply could not be verified.";
+  });
 }
 
 /** Applies the student's answers to guessed paper tags (#539). */

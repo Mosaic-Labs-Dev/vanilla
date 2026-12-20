@@ -12,12 +12,20 @@ import type { LlmClient, LlmRequest } from "../llm/llm.js";
 import { emptyMap } from "../map/types.js";
 import type { Tunables } from "../tunables/tunables.js";
 import type { UploadedDocument } from "./document.js";
-import { extractMap, type ExtractedCourse } from "./extract.js";
+import {
+  CourseInputError,
+  CourseValidationError,
+  extractMap,
+  type ExtractedCourse,
+} from "./extract.js";
+import { isLectureItemsRequest } from "./lecture-items.js";
 
 /** A model request the chat model should answer. */
 export interface PendingRequest {
   id: string;
   request: LlmRequest;
+  /** Set when the last reply to this request failed its checks: what to correct. */
+  problems?: string[];
 }
 
 export type BuildPass =
@@ -25,6 +33,9 @@ export type BuildPass =
   | { status: "built"; items: number; edges: number };
 
 class NeedsModel extends Error {}
+
+/** Prefix of the note kept for a request that was asked again. Real ids are hex. */
+const REJECTED = "rejected:";
 
 export function requestId(request: LlmRequest): string {
   return createHash("sha256").update(JSON.stringify(request)).digest("hex").slice(0, 32);
@@ -63,10 +74,25 @@ export class CourseBuildReplies {
     for (const id of ids) remove.run(this.learnerId, id);
   }
 
+  /** Remembers that a request was asked again after its reply failed its checks. */
+  markRejected(id: string): void {
+    this.put(`${REJECTED}${id}`, "rejected");
+  }
+
+  wasRejected(id: string): boolean {
+    return this.get(`${REJECTED}${id}`) !== undefined;
+  }
+
+  clearRejected(ids: string[]): void {
+    this.forget(ids.map((id) => `${REJECTED}${id}`));
+  }
+
   count(): number {
     const row = this.db
-      .prepare("SELECT COUNT(*) AS n FROM course_build_replies WHERE learner_id = ?")
-      .get(this.learnerId);
+      .prepare(
+        "SELECT COUNT(*) AS n FROM course_build_replies WHERE learner_id = ? AND request_hash NOT LIKE ?",
+      )
+      .get(this.learnerId, `${REJECTED}%`);
     return Number(row?.n ?? 0);
   }
 }
@@ -82,18 +108,20 @@ export async function buildCoursePass(
   save: (course: ExtractedCourse) => Promise<void>,
   options: { tunables?: Tunables; limit?: number } = {},
   retried = false,
+  corrections = new Map<string, string[]>(),
 ): Promise<BuildPass> {
   const pending = new Map<string, PendingRequest>();
-  const served: string[] = [];
+  const served: { id: string; request: LlmRequest }[] = [];
   const llm: LlmClient = {
     async complete(request) {
       const id = requestId(request);
       const reply = replies.get(id);
       if (reply !== undefined) {
-        served.push(id);
+        served.push({ id, request });
         return { text: reply };
       }
-      pending.set(id, { id, request });
+      const problems = corrections.get(id);
+      pending.set(id, { id, request, ...(problems ? { problems } : {}) });
       throw new NeedsModel();
     },
   };
@@ -109,8 +137,32 @@ export async function buildCoursePass(
   } catch (error) {
     if (!pending.size && error instanceof LlmOutputError && !retried) {
       // Both tries of one request were unusable. Forget them and ask again.
-      replies.forget(served.slice(-2));
+      replies.forget(served.slice(-2).map((s) => s.id));
       return buildCoursePass(documents, replies, save, options, true);
+    }
+    if (!pending.size && error instanceof CourseValidationError && error.fileName) {
+      // A saved reply failed its own checks. Lectures run in parallel, so find
+      // its requests by lecture rather than by order.
+      const fileName = error.fileName;
+      const culprits = served
+        .filter((s) => isLectureItemsRequest(s.request, fileName))
+        .map((s) => s.id);
+      if (culprits.length && !retried) {
+        if (culprits.some((id) => replies.wasRejected(id))) {
+          // Asked again once already and still wrong. Reset so a fresh attempt is possible.
+          replies.forget(culprits);
+          replies.clearRejected(culprits);
+          throw new CourseInputError(
+            `The model's reply for ${fileName} failed the source check again after it was asked to correct it. ` +
+              "Its saved replies were cleared. Call build_course again to start that file over, " +
+              "and copy passages exactly from the lecture text.",
+          );
+        }
+        for (const id of culprits) replies.markRejected(id);
+        replies.forget(culprits);
+        for (const id of culprits) corrections.set(id, error.details);
+        return buildCoursePass(documents, replies, save, options, true, corrections);
+      }
     }
     if (!pending.size) throw error;
     // Let requests started in parallel with the first one register too.
