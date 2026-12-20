@@ -231,6 +231,14 @@ export {
   type PastAttempt,
   type TopicProgress,
 } from "./chat-study.js";
+export {
+  markingRequest,
+  MARK_PROMPT,
+  panelQuestion,
+  panelQuestionText,
+  type MarkRequest,
+  type PanelQuestion,
+} from "./chat-panel.js";
 export { stopMessage, type StopSuggestion } from "./chat-stop.js";
 export {
   buildCoursePass,

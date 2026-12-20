@@ -3,10 +3,11 @@
 // prediction for the waiting question and the reasons the learner carried on
 // past are kept in SQLite (migration 0072).
 //
-// A chat session starts when study_next is called with nothing to save. Each
-// answer counts its time from the brief (or from the start of the session,
-// for a brief left waiting from an earlier one) to the mark as work, and
-// focus starts at 1 for the session (ADR-0060).
+// A chat session starts when the study loop is opened with nothing to save
+// (the study panel's first question, ADR-0162). Each answer counts its time
+// from the brief (or from the start of the session, for a brief left waiting
+// from an earlier one) to the mark as work, and focus starts at 1 for the
+// session (ADR-0060).
 
 import type { DatabaseSync } from "node:sqlite";
 import { utcNow, uuidv7 } from "./db/ids.js";

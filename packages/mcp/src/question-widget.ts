@@ -1,7 +1,7 @@
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { questionCss, stateHtml } from "@vanilla/ui";
-import { inlineTokenCss } from "@vanilla/ui/inline";
+import { hostThemedTokenCss, mathsCss } from "@vanilla/ui/inline";
 import { buildSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 
@@ -24,15 +24,16 @@ function questionDocument() {
     conditions: entry.pathname.endsWith(".ts") ? ["development"] : [],
   }).outputFiles[0]!.text;
   html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <style>${inlineTokenCss()}
-    body { background: var(--paper) var(--grain); color: var(--ink); font-family: var(--font-interface) }
+    <style>${hostThemedTokenCss()}
+    ${mathsCss()}
+    body { background: var(--paper); color: var(--ink); font-family: var(--font-interface) }
     ${questionCss}</style></head><body>
-    <main>${stateHtml({ kind: "working", step: "Getting your topic" })}</main>
+    <main>${stateHtml({ kind: "working", step: "Getting your question" })}</main>
     <script>${script}</script></body></html>`;
   return html;
 }
 
-// Keep the study tool's schema and callback intact. The SDK exposes metadata
+// The panel belongs to study_next, which opens it (ADR-0162). Keep the study tool's schema and callback intact. The SDK exposes metadata
 // at registration time and the study module registers several tools together.
 export class StudyServer extends McpServer {
   override registerTool = new Proxy(super.registerTool, {

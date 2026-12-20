@@ -4,7 +4,7 @@
 - **Date:** 2026-12-17
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** [ADR-0162](0162-study-in-the-side-panel.md), for hosts with an MCP Apps panel
 - **Parameters:** None new; the pick follows [ADR-0142](0142-marked-practice-uses-the-selector.md)
 
 ## Context

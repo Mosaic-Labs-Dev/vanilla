@@ -55,9 +55,20 @@ npm run dev:mcp             # HTTP at http://localhost:3001/mcp, needs an access
 
 See the [root README](../../README.md#run-the-mcp-server) for the HTTP settings and access keys.
 
+## Studying in the panel
+
+`study_next` opens the MCP Apps panel and returns nothing about the question. The panel fetches each question, takes the answer and shows the mark through app-only tools (`panel_*`, hidden from the chat model). A written answer is marked by the chat model after it is given: the panel hands it a marking request and the model replies with `mark_answer` ([ADR-0162](../../docs/decisions/0162-study-in-the-side-panel.md)).
+
+### Extras
+
+Stretch questions, several named exams per course and mastery labels are off by default. Set `VANILLA_EXTRAS=1` in the server's environment to turn them on ([A36](../../docs/parameters.md#a36)).
+
 ## Code
 
 - `src/main.ts`: starts the server over stdio or HTTP.
 - `src/install.ts`: the server entry, the Claude Desktop settings path and merge, and the `claude` arguments.
 - `src/install-run.ts`: one install, with the machine (home folder, platform, `claude`) passed in so tests use temp folders.
 - `src/install-main.ts`: the `mcp:install` command line.
+- `src/study-tool.ts`: `study_next`, `mark_answer` and the setup tools (exam date, progress, courses, imported work).
+- `src/panel-tools.ts`: the panel's app-only tools and the answers waiting for a mark.
+- `src/question-app.ts`, `src/question-widget.ts`: the panel itself and the resource that serves it.

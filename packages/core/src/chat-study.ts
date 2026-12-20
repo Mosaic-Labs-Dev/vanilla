@@ -20,7 +20,7 @@ import { examTerms } from "./selector/exams.js";
 import { learnerBeliefs, pickPracticeItem } from "./selector/practice-pick.js";
 import type { Candidate } from "./selector/score.js";
 import { pickStretchPart, type StretchPart } from "./selector/stretch.js";
-import { endPlacement, placementNext } from "./practice-placement.js";
+import { endPlacement, placementNext, placementPosition } from "./practice-placement.js";
 import { practiceSnapshot } from "./practice.js";
 import type { StudentData } from "./store/store.js";
 import type { Tunables } from "./tunables/tunables.js";
@@ -106,6 +106,11 @@ export type ChatBrief =
        * to find out what the learner already knows.
        */
       placement: boolean;
+      /**
+       * During the placement test: this question's number and the most the
+       * check asks (C6, or fewer when the course has fewer items).
+       */
+      placementCheck?: { number: number; of: number };
       sourceQuote: string;
       fileName: string;
       pages: number[];
@@ -524,6 +529,16 @@ export async function openChatStudy(
         done: false,
         lesson: !placement && !taught,
         placement,
+        ...(placement
+          ? {
+              placementCheck: placementPosition(
+                c.items,
+                c.data.map.edges,
+                syllabusHistory(c),
+                c.tunables,
+              ),
+            }
+          : {}),
         topic: item.label,
         ...(item.subtopic ? { subtopic: item.subtopic } : {}),
         sourceQuote: item.sourceQuote,
@@ -533,6 +548,28 @@ export async function openChatStudy(
         ...(explained ? { explanation: { topic: item.label } } : {}),
         ...codeMarkField,
       };
+    },
+
+    /**
+     * The question waiting for an answer, read without changing anything: its
+     * topic and the passage its answer is marked against. Undefined when no
+     * course is saved or nothing is waiting.
+     */
+    async waiting(): Promise<{ topic: string; passage: string; placement: boolean } | undefined> {
+      const c = await course();
+      const pending = c?.store.pending();
+      if (!c || !pending) return undefined;
+      const id = pending.spec.itemIds[0]!;
+      if (isStretchId(id)) {
+        const part = (await stretchParts()).find((p) => stretchId(p) === id);
+        return part
+          ? { topic: "Stretch question", passage: part.text, placement: false }
+          : undefined;
+      }
+      const item = c.items.find((i) => i.id === id);
+      return item
+        ? { topic: item.label, passage: item.sourceQuote, placement: Boolean(pending.placement) }
+        : undefined;
     },
 
     /** The course items an imported answer can be matched to. */

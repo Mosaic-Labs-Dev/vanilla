@@ -1,5 +1,5 @@
 // The learner record in chat: save a note and read notes and answers back in
-// later chats. Quizzing goes through study_next (ADR-0143). Answers saved by the
+// later chats. Quizzing goes through study_next and the study panel (ADR-0162). Answers saved by the
 // retired ask_question tool stay readable here. Everything is in the SQLite
 // store (ADR-0069).
 
@@ -23,7 +23,7 @@ export function tutorInstructions(offers: { study: boolean; build: boolean }): s
     quiz +
     " The learner record holds notes and answers saved in earlier chats: read it with " +
     "get_learner_record when the user asks to continue or what they have covered, and save " +
-    "one short note about what they have mastered or are missing with save_learner_note."
+    "a short note with save_learner_note only when the user asks you to remember something."
   );
 }
 

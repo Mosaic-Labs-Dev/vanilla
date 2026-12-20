@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { dataDir, databasePath } from "./data-dir.js";
 import { httpAccessConfig, httpListener } from "./http-access.js";
 import { JsonFileStore, loadTunables, openDatabase, TutorLog } from "@vanilla/core";
-import { createServer } from "./server.js";
+import { createServer, extrasFromEnv } from "./server.js";
 
 const db = openDatabase(databasePath);
 // Keep local paths off the protocol stream. Report only the file SQLite opened.
@@ -24,6 +24,7 @@ const deps = {
   tutorLog: new TutorLog(db),
   db,
   dataDir,
+  extras: extrasFromEnv(),
 };
 
 if (stdio) {

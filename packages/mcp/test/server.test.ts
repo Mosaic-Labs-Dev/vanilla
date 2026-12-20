@@ -13,8 +13,8 @@ import {
   TutorLog,
 } from "@vanilla/core";
 import { statusSummary } from "@vanilla/ui";
-import { inlineTokenCss } from "@vanilla/ui/inline";
-import { createServer } from "../src/server.js";
+import { hostThemedTokenCss, inlineTokenCss } from "@vanilla/ui/inline";
+import { createServer, extrasFromEnv } from "../src/server.js";
 
 /** Sends one JSON-RPC request to the handler and returns its result. */
 async function call(
@@ -102,6 +102,9 @@ describe("MCP server", () => {
     expect(init.instructions).toMatch(/instead of searching memory/);
     expect(init.instructions).toMatch(/quizzed.*use study_next/);
     expect(init.instructions).toMatch(/list_courses and offer build_course/);
+    // Study happens in the panel; the chat model stays out of it (ADR-0162).
+    expect(init.instructions).toMatch(/stay silent about the study/);
+    expect(init.instructions).toMatch(/do not quiz the learner yourself/);
   });
 
   it("names no study tool when the server offers none", async () => {
@@ -191,193 +194,251 @@ describe("MCP server", () => {
   });
 });
 
-describe("study_next", () => {
-  it("lists a self-contained MCP Apps resource linked from study_next", async () => {
-    const { db, deps } = await setup();
+describe("study in the side panel (ADR-0162)", () => {
+  const passage = "The area of a rectangle is its length times its width.";
+  const appOnly = [
+    "panel_answer",
+    "panel_end_placement",
+    "panel_explain",
+    "panel_mark",
+    "panel_move_on",
+    "panel_question",
+  ];
+
+  async function studySetup(options: { extras?: boolean; store?: MemoryStore } = {}) {
+    const db = openDatabase(":memory:");
     onTestFinished(() => db.close());
-    const handler = createMcpHandler(() => createServer({ ...deps, db }));
+    const store = options.store ?? new MemoryStore();
+    const data = emptyStudentData("dev");
+    data.map.items = [
+      {
+        id: "area",
+        label: "Area of a rectangle",
+        sourceQuote: passage,
+        source: { fileName: "L1.pdf", pages: [2] },
+      },
+    ];
+    await store.save(data);
+    const deps = {
+      store,
+      tunables: await loadTunables(),
+      tutorLog: new TutorLog(db),
+      db,
+      ...(options.extras === undefined ? {} : { extras: options.extras }),
+    };
+    const handler = createMcpHandler(() => createServer(deps));
+    const tool = (name: string, args: object = {}) =>
+      call(handler, "tools/call", { name, arguments: args });
+    // The panel's answer, then the chat model's mark, then the panel's wait.
+    // Opening the panel starts a session; later questions come with each mark.
+    let question: string | undefined;
+    async function answer(mark: { score: number; carryOn?: boolean }) {
+      question ??= (await tool("panel_question")).structuredContent.view.question;
+      const handoff = (
+        await tool("panel_answer", {
+          question,
+          answer: "length times width",
+          ...(mark.carryOn ? { carryOn: true } : {}),
+        })
+      ).structuredContent;
+      const saved = await tool("mark_answer", {
+        markId: handoff.markId,
+        score: mark.score,
+        markingConfidence: 0.9,
+        feedback: "Right.",
+      });
+      const shown = (await tool("panel_mark", { markId: handoff.markId })).structuredContent;
+      question = shown.next.view?.question;
+      return { handoff, saved, shown };
+    }
+    return { db, handler, tool, answer };
+  }
+
+  it("links the panel from study_next and keeps the panel's tools app-only", async () => {
+    const { handler } = await studySetup();
     const uri = "ui://vanilla/question.html";
     const mimeType = "text/html;profile=mcp-app";
     const { resources } = await call(handler, "resources/list");
     expect(resources).toContainEqual(expect.objectContaining({ uri, mimeType }));
     const { tools } = await call(handler, "tools/list");
-    expect(tools).toContainEqual(
-      expect.objectContaining({
-        name: "study_next",
-        _meta: expect.objectContaining({ ui: { resourceUri: uri } }),
-      }),
-    );
+    const byName = new Map(tools.map((t: { name: string }) => [t.name, t]));
+    expect(byName.get("study_next")).toMatchObject({ _meta: { ui: { resourceUri: uri } } });
+    for (const name of appOnly)
+      expect(byName.get(name), name).toMatchObject({ _meta: { ui: { visibility: ["app"] } } });
+    for (const name of ["study_next", "mark_answer", "set_exam_date", "study_progress"])
+      expect(
+        (byName.get(name) as { _meta?: { ui?: { visibility?: string[] } } })._meta?.ui?.visibility,
+        name,
+      ).toBeUndefined();
     const { contents } = await call(handler, "resources/read", { uri });
     expect(contents[0]).toMatchObject({ uri, mimeType });
-    expect(contents[0].text).toContain(inlineTokenCss());
-    expect(contents[0].text).toContain("study_progress");
-    expect(contents[0].text).not.toContain("<input");
+    // The widget answers through the server tool, never through the chat box.
+    expect(contents[0].text).toContain("panel_answer");
+    expect(contents[0].text).toContain("panel_mark");
   });
 
-  async function studySetup() {
-    const db = openDatabase(":memory:");
-    const store = new MemoryStore();
-    const data = emptyStudentData("dev");
-    data.map.items = [
-      {
-        id: "area",
-        label: "Area of a rectangle",
-        sourceQuote: "The area of a rectangle is its length times its width.",
-        source: { fileName: "L1.pdf", pages: [2] },
-      },
-    ];
-    await store.save(data);
-    const deps = { store, tunables: await loadTunables(), tutorLog: new TutorLog(db), db };
-    const handler = createMcpHandler(() => createServer(deps));
-    return (args: object = {}) =>
-      call(handler, "tools/call", { name: "study_next", arguments: args });
-  }
+  it("follows the host's theme on a plain background", async () => {
+    const { handler } = await studySetup();
+    const uri = "ui://vanilla/question.html";
+    const { contents } = await call(handler, "resources/read", { uri });
+    const html: string = contents[0].text;
+    expect(html).toContain(hostThemedTokenCss());
+    expect(html).not.toContain("prefers-color-scheme");
+    expect(html).toContain("body { background: var(--paper);");
+    expect(html).not.toContain("var(--paper) var(--grain)");
+  });
 
-  it("returns a brief from the saved course and saves the chat model's mark", async () => {
-    const study = await studySetup();
-    const brief = await study();
-    expect(brief.structuredContent).toMatchObject({ done: false, topic: "Area of a rectangle" });
-    const next = await study({
-      previous: {
-        question: "Area of a 3 by 4 rectangle?",
-        answer: "12",
-        score: 1,
-        markingConfidence: 0.9,
-        feedback: "Right.",
+  it("keeps the passage out of everything the chat model sees until the answer is in", async () => {
+    const { handler, tool, answer } = await studySetup();
+    const init = await call(handler, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    const { tools } = await call(handler, "tools/list");
+    const opened = await tool("study_next");
+    expect(opened.structuredContent).toEqual({ panel: true, course: "dev" });
+    expect(opened.content[0].text).toMatch(/Do not write any question, answer, hint/u);
+    // A placement question and, after the check, a review question.
+    const placement = await tool("panel_question");
+    expect(placement.structuredContent.view.placement).toBe(true);
+    const seen = JSON.stringify([init, tools, opened, placement]);
+    expect(seen).not.toContain(passage);
+    expect(seen).not.toMatch(/criteria|rubric"|model answer/iu);
+    const first = await answer({ score: 1 });
+    // The marking request is made only once the answer is in, and carries it.
+    expect(first.handoff.request).toContain(passage);
+    expect(first.handoff.request).toContain("length times width");
+    expect(first.saved.content[0].text).not.toContain(passage);
+    // A new topic is taught first, in the panel only: the passage is a lesson there.
+    expect(first.shown.next).toMatchObject({
+      kind: "question",
+      view: { placement: false, lesson: { passage } },
+    });
+    // Once taught, a review question carries no passage at all.
+    const second = await answer({ score: 1 });
+    expect(second.shown.next).toMatchObject({ kind: "question", view: { placement: false } });
+    expect(JSON.stringify(second.shown.next)).not.toContain(passage);
+  });
+
+  it("labels placement questions with their position", async () => {
+    const { tool } = await studySetup();
+    await tool("study_next");
+    const shown = (await tool("panel_question")).structuredContent;
+    expect(shown).toMatchObject({
+      kind: "question",
+      view: {
+        placement: true,
+        placementCheck: { number: 1, of: 1 },
+        explainable: false,
+        question: "In a few sentences, explain: Area of a rectangle",
       },
     });
-    expect(next.structuredContent).toMatchObject({ done: false, topic: "Area of a rectangle" });
   });
 
-  it("passes a suggestion to stop on in the tool text, and carries on when asked", async () => {
-    const study = await studySetup();
-    const answer = {
-      previous: {
-        question: "Area of a 3 by 4 rectangle?",
-        answer: "12",
-        score: 1,
-        markingConfidence: 0.9,
-        feedback: "Right.",
-      },
-    };
+  it("saves the chat model's mark with the panel's wording and shows it in the panel", async () => {
+    const { db, tool, answer } = await studySetup();
+    await tool("panel_end_placement");
+    const { shown } = await answer({ score: 1 });
+    expect(shown).toMatchObject({ score: 1, feedback: "Right.", next: { kind: "question" } });
+    const progress = (await tool("study_progress")).structuredContent;
+    expect(progress.answered).toBe(1);
+    const log = new TutorLog(db);
+    expect(log.answers(log.localLearner())).toContainEqual(
+      expect.objectContaining({
+        question: "In a few sentences, explain: Area of a rectangle",
+        answer: "length times width",
+      }),
+    );
+  });
+
+  it("refuses a mark with an unknown markId, and a repeated mark", async () => {
+    const { tool, answer } = await studySetup();
+    const unknown = await tool("mark_answer", {
+      markId: "nope",
+      score: 1,
+      markingConfidence: 1,
+      feedback: "x",
+    });
+    expect(unknown.isError).toBe(true);
+    const { handoff } = await answer({ score: 1 });
+    const again = await tool("mark_answer", {
+      markId: handoff.markId,
+      score: 0,
+      markingConfidence: 1,
+      feedback: "x",
+    });
+    expect(again.isError).toBe(true);
+  });
+
+  it("shows a suggestion to stop in the panel, and carries on when the learner chooses", async () => {
+    const { tool, answer } = await studySetup();
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    // Past the placement check, so the selector picks the question.
-    await study({ endPlacement: true });
+    await tool("panel_end_placement");
     vi.setSystemTime(Date.now() + 30_000);
-    const quick = await study(answer);
-    expect(quick.content[0].text).not.toContain("Suggest stopping");
-    // An hour on the next answer: a break now gives more than carrying on.
+    expect((await answer({ score: 1 })).shown.next.view.stopSuggestion).toBeUndefined();
     vi.setSystemTime(Date.now() + 60 * 60_000);
-    const long = await study(answer);
-    expect(long.content[0].text).toMatch(/Suggest stopping: .*break/u);
-    expect(long.content[0].text).toContain("carryOn: true");
-    expect(long.structuredContent.stopSuggestion).toMatchObject({ reason: "break" });
-    // The learner keeps going: the same reason is not suggested again.
+    const long = await answer({ score: 1 });
+    expect(long.shown.next.view.stopSuggestion).toMatchObject({ reason: "break" });
     vi.setSystemTime(Date.now() + 60_000);
-    const kept = await study({ ...answer, carryOn: true });
-    expect(kept.content[0].text).not.toContain("Suggest stopping");
-    expect(kept.structuredContent).toMatchObject({ done: false, topic: "Area of a rectangle" });
+    const kept = await answer({ score: 1, carryOn: true });
+    expect(kept.shown.next.view.stopSuggestion).toBeUndefined();
   });
 
-  it("marks a multiple-choice answer in code from the question object sent after it", async () => {
-    const study = await studySetup();
-    await study({ endPlacement: true });
-    const next = await study({
-      previous: {
-        question: "Area of a 2 by 3 rectangle? (a) 5 (b) 6 (c) 10",
-        answer: "(a) 5",
-        score: 1,
-        markingConfidence: 0.9,
-        feedback: "Right.",
-        spec: {
-          version: 1,
-          format: "multiple-choice",
-          answerType: "single-choice",
-          prompt: "Area of a 2 by 3 rectangle?",
-          itemIds: ["area"],
-          rubric: [{ itemId: "area", criteria: "Multiply the sides", marks: 1 }],
-          options: ["5", "6", "10"],
-          correctOption: 1,
-          misconceptions: ["Adds the sides instead of multiplying", null, null],
-        },
-        selectedOption: 0,
-      },
-    });
-    expect(next.content[0].text).toContain("Marked in code: 0%.");
-    expect(next.content[0].text).toContain("Adds the sides instead of multiplying");
-  });
-
-  it("saves the answer before choosing the next topic, even when the same one wins again", async () => {
-    const { db, deps } = await setup();
-    onTestFinished(() => db.close());
-    const data = emptyStudentData("dev");
-    data.map.items = [
-      {
-        id: "area",
-        label: "Area of a rectangle",
-        sourceQuote: "Length times width.",
-        source: { fileName: "L1.pdf", pages: [2] },
-      },
-    ];
-    await deps.store.save(data);
-    const handler = createMcpHandler(() => createServer({ ...deps, db }));
-    const study = (args: object = {}) =>
-      call(handler, "tools/call", { name: "study_next", arguments: args });
-    const attempts = async () =>
-      (await call(handler, "tools/call", { name: "study_progress", arguments: {} }))
-        .structuredContent.topics[0].attempts;
-    // First question: a brief and nothing saved yet.
-    expect((await study()).structuredContent).toMatchObject({ topic: "Area of a rectangle" });
-    expect(await attempts()).toBe(0);
-    // The only topic wins again, and the answer is saved first.
-    const next = await study({
-      previous: {
-        question: "Area?",
-        answer: "12",
-        score: 1,
-        markingConfidence: 0.9,
-        feedback: "Right.",
-      },
-    });
-    expect(next.structuredContent).toMatchObject({ done: false, topic: "Area of a rectangle" });
-    expect(await attempts()).toBe(1);
-    // A final answer is saved by the same call; the learner can simply stop.
-    await study({
-      previous: {
-        question: "Area?",
-        answer: "12",
-        score: 0,
-        markingConfidence: 0.9,
-        feedback: "No.",
-      },
-    });
-    expect(await attempts()).toBe(2);
-  });
-
-  it("explains the waiting topic on request and lets the learner answer or move on", async () => {
-    const study = await studySetup();
-    await study({ endPlacement: true });
-    const explained = await study({ explain: true });
-    expect(explained.structuredContent).toMatchObject({
-      done: false,
-      explanation: { topic: "Area of a rectangle" },
-    });
-    expect(explained.content[0].text).toContain("asked for an explanation");
-    expect(explained.content[0].text).toContain("skipped: true");
-    // Moving on is the existing skipped flag, and no new tool is needed.
-    const moved = await study({ skipped: true });
+  it("explains a taught question from the passage, then lets the learner move on", async () => {
+    const { tool } = await studySetup();
+    // Not on the placement check.
+    expect((await tool("panel_explain")).isError).toBe(true);
+    await tool("panel_end_placement");
+    const lesson = (await tool("panel_question")).structuredContent.view;
+    expect(lesson).toMatchObject({ explainable: true, lesson: { passage, asked: false } });
+    const explained = (await tool("panel_explain")).structuredContent.view;
+    expect(explained).toMatchObject({ explainable: false, lesson: { passage, asked: true } });
+    const moved = await tool("panel_move_on");
     expect(moved.isError).toBeUndefined();
-    expect(moved.structuredContent).not.toHaveProperty("explanation");
+    expect(moved.structuredContent.kind).toBe("question");
   });
 
-  it("explains a mark sent with no question waiting", async () => {
-    const study = await studySetup();
-    const result = await study({ skipped: true });
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("No question is waiting");
+  it("says when no course is saved", async () => {
+    const db = openDatabase(":memory:");
+    onTestFinished(() => db.close());
+    const deps = {
+      store: new MemoryStore(),
+      tunables: await loadTunables(),
+      tutorLog: new TutorLog(db),
+      db,
+    };
+    const handler = createMcpHandler(() => createServer(deps));
+    const opened = await call(handler, "tools/call", { name: "study_next", arguments: {} });
+    expect(opened.content[0].text).toContain("No course is saved yet");
+    expect(opened.structuredContent).toBeUndefined();
+  });
+
+  it("keeps the extras off by default and gates each one", async () => {
+    expect(extrasFromEnv({})).toBe(false);
+    expect(extrasFromEnv({ VANILLA_EXTRAS: "0" })).toBe(false);
+    expect(extrasFromEnv({ VANILLA_EXTRAS: "1" })).toBe(true);
+    for (const extras of [false, true]) {
+      const store = new MemoryStore();
+      const stretch = vi.fn(async () => []);
+      Object.assign(store, { stretchParts: stretch });
+      const { handler, tool, answer } = await studySetup({ store, extras });
+      const { tools } = await call(handler, "tools/list");
+      const examTool = tools.find((t: { name: string }) => t.name === "set_exam_date");
+      // Several exams per course.
+      expect(Object.keys(examTool.inputSchema.properties).includes("name")).toBe(extras);
+      // Stretch questions: the course's off-syllabus parts are not even read.
+      await tool("panel_end_placement");
+      await answer({ score: 1 });
+      expect(stretch.mock.calls.length > 0).toBe(extras);
+      // Mastery labels.
+      const progress = await tool("study_progress");
+      expect("learned" in progress.structuredContent.topics[0]).toBe(extras);
+      if (!extras) expect(progress.content[0].text).not.toContain("learned");
+    }
   });
 });
 
@@ -407,7 +468,7 @@ describe("set_exam_date and study_progress", () => {
     expect(progress.content[0].text).toContain("Area of a rectangle");
   });
 
-  it("saves several named exams with their importance", async () => {
+  it("saves several named exams with their importance when extras are on", async () => {
     const db = openDatabase(":memory:");
     const store = new MemoryStore();
     const data = emptyStudentData("dev");
@@ -420,7 +481,13 @@ describe("set_exam_date and study_progress", () => {
       },
     ];
     await store.save(data);
-    const deps = { store, tunables: await loadTunables(), tutorLog: new TutorLog(db), db };
+    const deps = {
+      store,
+      tunables: await loadTunables(),
+      tutorLog: new TutorLog(db),
+      db,
+      extras: true,
+    };
     const handler = createMcpHandler(() => createServer(deps));
     const tool = (name: string, args: object = {}) =>
       call(handler, "tools/call", { name, arguments: args });

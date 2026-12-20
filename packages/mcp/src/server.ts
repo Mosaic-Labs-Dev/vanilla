@@ -23,6 +23,16 @@ export interface Deps {
   db?: DatabaseSync;
   /** Where a course built in chat is saved. Without it, build_course is not offered. */
   dataDir?: string;
+  /**
+   * The optional extras: stretch questions, several exams per course and
+   * mastery labels. Off unless VANILLA_EXTRAS=1 (ADR-0162).
+   */
+  extras?: boolean;
+}
+
+/** Reads the extras flag: on only for VANILLA_EXTRAS=1 (ADR-0162). */
+export function extrasFromEnv(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.VANILLA_EXTRAS === "1";
 }
 
 // The JSON store's key for the single student of a local install.
@@ -55,7 +65,7 @@ function httpCourse(store: Store, learnerId: string, log: TutorLog): Store {
 }
 
 export function createServer(
-  { store, tunables, tutorLog, db, dataDir }: Deps,
+  { store, tunables, tutorLog, db, dataDir, extras = false }: Deps,
   learnerId?: string,
 ): McpServer {
   // Reading arbitrary folders on the host is a local-only operation.
@@ -78,6 +88,8 @@ export function createServer(
       db,
       learnerId ? httpCourse(store, learnerId, tutorLog) : store,
       tunables,
+      learnerId ?? tutorLog.localLearner(),
+      extras,
     );
   if (db && buildDir) registerCourseTool(server, db, buildDir, tunables);
 

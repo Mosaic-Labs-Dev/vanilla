@@ -101,7 +101,7 @@ async function mcpCycle(score: number) {
     db,
   };
   const handler = createMcpHandler(() => createServer(deps));
-  const study = async (args: object) => {
+  const tool = async (name: string, args: object = {}) => {
     const response = await handler.fetch(
       new Request("http://localhost/mcp", {
         method: "POST",
@@ -114,7 +114,7 @@ async function mcpCycle(score: number) {
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: "study_next", arguments: args },
+          params: { name, arguments: args },
         }),
       }),
     );
@@ -125,20 +125,16 @@ async function mcpCycle(score: number) {
           .split("\n")
           .find((l) => l.startsWith("data:"))!
           .slice(5);
-    return JSON.parse(json).result as unknown;
+    return JSON.parse(json).result as { structuredContent: { markId: string } };
   };
-  // Past the placement check, as the desktop run below.
-  await study({ endPlacement: true });
+  // Past the placement check, as the desktop run below. The panel answers and
+  // the chat model marks (ADR-0162).
+  await tool("panel_end_placement");
   const calls = recordCoreCalls();
-  await study({
-    previous: {
-      question: "Area of a 3 by 4 rectangle?",
-      answer: "12",
-      score,
-      markingConfidence: 0.9,
-      feedback: "Right.",
-    },
-  });
+  const { markId } = (
+    await tool("panel_answer", { question: "Area of a 3 by 4 rectangle?", answer: "12" })
+  ).structuredContent;
+  await tool("mark_answer", { markId, score, markingConfidence: 0.9, feedback: "Right." });
   const result = calls();
   db.close();
   return result;
