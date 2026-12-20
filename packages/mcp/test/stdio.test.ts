@@ -61,9 +61,15 @@ it("discovers and calls every local tool through the stdio entry point", async (
     notes: [{ note }],
   });
 
-  // Stop at the first request for a model reply. Study the seeded course.
+  // Start a build and send only its first part. Study the seeded course.
   const build = await call("build_course", { folder: dir, course: "new-course" });
-  expect(build.data).toMatchObject({ answered: 0, pending: [{ id: expect.any(String) }] });
+  expect(build.data).toEqual({ included: ["example.txt"], deferred: [] });
+  const part = await call("save_course", {
+    folder: dir,
+    course: "new-course",
+    files: [{ fileName: "example.txt", kind: "lecture", number: 1, year: null }],
+  });
+  expect(part.data).toMatchObject({ status: "incomplete" });
   expect((await call("list_courses")).data).toEqual({ courses: ["geometry"] });
   expect((await call("review_course")).text).toContain("Nothing is left to review");
   expect((await call("list_topics")).data).toMatchObject({

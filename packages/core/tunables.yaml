@@ -598,3 +598,12 @@ C120:
   min: 0
   max: 1
   value: 0.5
+
+C122:
+  name: Course file text per build_course reply in chat
+  description: Most characters of course file text one build_course reply carries in the one-go chat build (ADR-0161). Files past it are listed for the chat model to read with further build_course calls. No source sets it; hosts cap tool results differently and Claude Desktop's cap is not documented. TBD (#864). While unset, every file's text goes in the one reply.
+  group: C
+  type: number
+  integer: true
+  min: 1
+  value: null

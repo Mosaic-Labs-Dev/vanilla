@@ -247,6 +247,18 @@ export {
   type BuildPass,
   type PendingRequest,
 } from "./extraction/chat-build.js";
+export {
+  CourseDrafts,
+  courseRecipe,
+  CourseSubmission,
+  fileTexts,
+  missingParts,
+  saveCoursePart,
+  submissionClient,
+  submissionFixes,
+  type CourseRecipe,
+  type SaveOutcome,
+} from "./extraction/chat-recipe.js";
 export { answerTimeOrNull, AnswerTimer } from "./answer-time.js";
 export {
   DEFAULT_LESSON_RICHNESS,

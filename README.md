@@ -112,7 +112,8 @@ Once the server is added, ask Claude to build a course from a folder of your lec
 
 | Tool | What it does |
 | --- | --- |
-| `build_course` | Builds the course map from a local folder, using the chat's own model. Long builds can carry on in a new chat. |
+| `build_course` | Reads a local folder and gives the chat's own model the whole recipe for the course map in one reply. |
+| `save_course` | Saves the course map the model made, checks it and returns one list of fixes, or builds the course. Long builds can carry on in a new chat. |
 | `review_course` | Lists what to check after a build: guessed topics for exam parts, past papers to keep for timed conditions, and exam parts that look off syllabus. |
 | `study_next` | Opens the study panel. The panel runs the questions, with a lesson first for a new topic. |
 | `mark_answer` | Claude's mark for an answer given in the panel, sent when the panel asks for it. |
