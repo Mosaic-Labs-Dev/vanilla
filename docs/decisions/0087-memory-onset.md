@@ -1,8 +1,8 @@
 # ADR-0087: Compare when to start an item memory
 
-- **Status:** Proposed (pending human review in [#300](https://github.com/Mosaic-Labs-Dev/vanilla/issues/300))
+- **Status:** Accepted ([#300](https://github.com/Mosaic-Labs-Dev/vanilla/issues/300), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C43](../parameters.md#c43)

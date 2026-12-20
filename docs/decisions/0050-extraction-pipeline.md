@@ -1,6 +1,6 @@
 # ADR-0050: How extraction turns a folder of course files into the map
 
-- **Status:** Proposed
+- **Status:** Accepted ([#294](https://github.com/Mosaic-Labs-Dev/vanilla/issues/294), 2026-12-20)
 - **Date:** 2026-12-15
 - **Deciders:** vishnu72-dev
 - **Supersedes:** Part of [ADR-0009](0009-map-prerequisite-web.md): typing items at extraction, and breaking cycles by dropping the weakest edge. Changes register value [C9](../parameters.md#c9).

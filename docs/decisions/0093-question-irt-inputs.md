@@ -1,8 +1,8 @@
 # ADR-0093: Read question difficulty and options with attempts
 
-- **Status:** proposed (pending human review)
+- **Status:** Accepted ([#322](https://github.com/Mosaic-Labs-Dev/vanilla/issues/322), [#447](https://github.com/Mosaic-Labs-Dev/vanilla/issues/447), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending [#322](https://github.com/Mosaic-Labs-Dev/vanilla/issues/322) for stored inputs and [#447](https://github.com/Mosaic-Labs-Dev/vanilla/issues/447) for repeat exposure
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** Uses [A1](../parameters.md#a1), [A12](../parameters.md#a12), [C4](../parameters.md#c4) and [C13](../parameters.md#c13) unchanged

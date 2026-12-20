@@ -1,8 +1,8 @@
 # ADR-0118: Check decoded prose in generated text lessons
 
-- **Status:** proposed (pending human review) in [#504](https://github.com/Mosaic-Labs-Dev/vanilla/issues/504)
+- **Status:** Accepted ([#504](https://github.com/Mosaic-Labs-Dev/vanilla/issues/504), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None added. The character category is defined by Unicode.

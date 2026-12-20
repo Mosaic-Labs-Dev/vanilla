@@ -1,8 +1,8 @@
 # ADR-0085: Save the first completed course from a local web upload
 
-- **Status:** Proposed (pending human review in [#271](https://github.com/Mosaic-Labs-Dev/vanilla/issues/271))
+- **Status:** Accepted ([#271](https://github.com/Mosaic-Labs-Dev/vanilla/issues/271), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None added. The [pipeline](0050-extraction-pipeline.md) supplies the stages and checks.

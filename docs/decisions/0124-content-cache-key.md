@@ -1,6 +1,6 @@
 # ADR-0124: Key the content cache by items, format, origin and a generator digest
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#580](https://github.com/Mosaic-Labs-Dev/vanilla/issues/580), 2026-12-20)
 - **Date:** 2026-12-16
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None

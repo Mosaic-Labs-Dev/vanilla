@@ -1,8 +1,8 @@
 # ADR-0111: Count missed links outside extraction results
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#480](https://github.com/Mosaic-Labs-Dev/vanilla/issues/480), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** C76 and C77 proposed

@@ -1,8 +1,8 @@
 # ADR-0141: Preserve the origin of scanned page evidence
 
-- **Status:** Proposed for [#661](https://github.com/Mosaic-Labs-Dev/vanilla/issues/661)
+- **Status:** Accepted ([#661](https://github.com/Mosaic-Labs-Dev/vanilla/issues/661), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending human review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None

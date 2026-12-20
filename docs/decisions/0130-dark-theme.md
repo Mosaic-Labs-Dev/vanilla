@@ -1,8 +1,8 @@
 # ADR-0130: Follow the system preference for dark paper
 
-- **Status:** Proposed ([human review #565](https://github.com/Mosaic-Labs-Dev/vanilla/issues/565))
+- **Status:** Accepted ([#565](https://github.com/Mosaic-Labs-Dev/vanilla/issues/565), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A29](../parameters.md#a29) proposed

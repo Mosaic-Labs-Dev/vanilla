@@ -1,8 +1,8 @@
 # ADR-0086: Test rapid guesses against the learner’s earlier pace
 
-- **Status:** Proposed (pending human review in [#296](https://github.com/Mosaic-Labs-Dev/vanilla/issues/296))
+- **Status:** Accepted ([#296](https://github.com/Mosaic-Labs-Dev/vanilla/issues/296), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [B4](../parameters.md#b4), threshold TBD

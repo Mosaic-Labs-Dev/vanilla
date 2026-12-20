@@ -1,8 +1,8 @@
 # ADR-0104: Typeset shared LaTeX with native MathML
 
-- **Status:** Proposed (pending human review in [#420](https://github.com/Mosaic-Labs-Dev/vanilla/issues/420))
+- **Status:** Accepted ([#420](https://github.com/Mosaic-Labs-Dev/vanilla/issues/420), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None

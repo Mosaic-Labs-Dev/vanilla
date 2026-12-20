@@ -1,8 +1,8 @@
 # ADR-0105: Test when to fade worked solution steps within a lesson
 
-- **Status:** Proposed (pending human review in [#423](https://github.com/Mosaic-Labs-Dev/vanilla/issues/423))
+- **Status:** Accepted ([#423](https://github.com/Mosaic-Labs-Dev/vanilla/issues/423), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [B25](../parameters.md#b25), [B26](../parameters.md#b26), [B27](../parameters.md#b27), all TBD

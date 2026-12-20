@@ -1,8 +1,8 @@
 # ADR-0076: Check learner ownership when storing attempts
 
-- **Status:** proposed (pending human review)
+- **Status:** Accepted ([#200](https://github.com/Mosaic-Labs-Dev/vanilla/issues/200), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending [#200](https://github.com/Mosaic-Labs-Dev/vanilla/issues/200)
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A11](../parameters.md#a11)

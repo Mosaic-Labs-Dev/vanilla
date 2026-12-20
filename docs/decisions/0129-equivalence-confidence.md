@@ -1,8 +1,8 @@
 # ADR-0129: Separate expression verdicts from confidence in a mark
 
-- **Status:** Proposed ([human review #556](https://github.com/Mosaic-Labs-Dev/vanilla/issues/556))
+- **Status:** Accepted ([#556](https://github.com/Mosaic-Labs-Dev/vanilla/issues/556), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** C86 and C87 proposed. C29 unchanged.

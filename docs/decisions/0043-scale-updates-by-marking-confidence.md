@@ -1,6 +1,6 @@
 # ADR-0043: Scale each update by how confident the marking is
 
-- **Status:** Proposed (pending human review in [#242](https://github.com/Mosaic-Labs-Dev/vanilla/issues/242))
+- **Status:** Accepted ([#242](https://github.com/Mosaic-Labs-Dev/vanilla/issues/242), 2026-12-20)
 - **Date:** 2026-12-15, revised 2026-12-16
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None

@@ -1,8 +1,8 @@
 # ADR-0107: Keep expression input separate from marking
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#399](https://github.com/Mosaic-Labs-Dev/vanilla/issues/399), [#453](https://github.com/Mosaic-Labs-Dev/vanilla/issues/453), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** No new values

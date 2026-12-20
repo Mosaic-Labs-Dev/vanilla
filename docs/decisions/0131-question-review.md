@@ -1,8 +1,8 @@
 # ADR-0131: Review generated questions before display
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#581](https://github.com/Mosaic-Labs-Dev/vanilla/issues/581), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None

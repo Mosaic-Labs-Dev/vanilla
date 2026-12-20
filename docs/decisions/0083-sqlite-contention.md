@@ -1,8 +1,8 @@
 # ADR-0083: Wait for a competing SQLite writer before applying migrations
 
-- **Status:** proposed (pending human review)
+- **Status:** Accepted ([#258](https://github.com/Mosaic-Labs-Dev/vanilla/issues/258), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending [#258](https://github.com/Mosaic-Labs-Dev/vanilla/issues/258)
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A13](../parameters.md#a13), [C70](../parameters.md#c70)

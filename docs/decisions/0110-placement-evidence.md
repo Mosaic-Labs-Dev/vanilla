@@ -1,8 +1,8 @@
 # ADR-0110: Evaluate placement against immediate study
 
-- **Status:** Proposed (pending human review) in [#478](https://github.com/Mosaic-Labs-Dev/vanilla/issues/478)
+- **Status:** Accepted ([#478](https://github.com/Mosaic-Labs-Dev/vanilla/issues/478), [#714](https://github.com/Mosaic-Labs-Dev/vanilla/issues/714), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C6](../parameters.md#c6), [C16](../parameters.md#c16)
