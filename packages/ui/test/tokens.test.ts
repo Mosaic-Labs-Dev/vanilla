@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
+import { hostThemedTokenCss, inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
 
 const css = inlineTokenCss();
 const light = /:root\s*\{([^}]+)\}/.exec(css)![1]!;
@@ -125,4 +125,11 @@ it("reserves translucent ink for the decorative frame, keeping control edges at 
       selector,
     ).toBe(true);
   }
+});
+
+it("keys the same dark values to the host's theme for embedded views, light by default", () => {
+  const hosted = hostThemedTokenCss();
+  expect(hosted).not.toContain("prefers-color-scheme");
+  expect(/:root\s*\{([^}]+)\}/.exec(hosted)![1]).toBe(light);
+  expect(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/.exec(hosted)![1]).toBe(dark);
 });

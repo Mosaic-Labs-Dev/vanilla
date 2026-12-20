@@ -114,7 +114,9 @@ Once the server is added, ask Claude to build a course from a folder of your lec
 | --- | --- |
 | `build_course` | Builds the course map from a local folder, using the chat's own model. Long builds can carry on in a new chat. |
 | `review_course` | Lists what to check after a build: guessed topics for exam parts, past papers to keep for timed conditions, and exam parts that look off syllabus. |
-| `study_next` | One call per question: marks the previous answer and gives the next question, with a lesson first for a new topic. |
+| `study_next` | Saves the mark for the previous answer and gives the next topic to ask about, with a lesson first for a new topic. A new course opens with a short, numbered placement check. |
+| `show_question` | Shows the question Claude wrote in Vanilla's panel, before you answer. |
+| `check_answer` | After you answer, gives Claude the passage from your materials to mark against. It is never sent before you answer. |
 | `study_progress` | Shows progress per topic and the time to each exam. |
 | `set_exam_date` | Sets an exam date. A course can count towards several named exams. |
 | `list_courses` | Lists the courses you've built. |

@@ -245,6 +245,48 @@ it("runs a placement test first: asks without teaching, then teaches what was mi
   expect(history().map((h) => h.kind)).toEqual(["placement", "placement"]);
 });
 
+it("numbers placement questions and sends the passage only to teach or after the answer", async () => {
+  const { study } = await setup();
+  const first = await study.next();
+  // Two items, fewer than the check's length (C6), so the check asks at most two.
+  expect(first).toMatchObject({ placement: true, placementCheck: { number: 1, of: 2 } });
+  expect(first).not.toHaveProperty("sourceQuote");
+  expect(await study.waiting()).toEqual(first);
+  const reference = await study.reference();
+  if (!("topic" in first)) throw new Error("Expected a brief");
+  expect(reference).toMatchObject({
+    topic: first.topic,
+    passage: expect.stringMatching(/area|volume/u),
+  });
+  // Looking at the reference changes nothing: the same question still waits.
+  expect(await study.next()).toEqual(first);
+  const second = await study.next(mark(0));
+  expect(second).toMatchObject({ placement: true, placementCheck: { number: 2, of: 2 } });
+  expect(second).not.toHaveProperty("sourceQuote");
+  // Practice opens with a lesson, which teaches from the passage.
+  const lesson = await study.next(mark(1));
+  expect(lesson).toMatchObject({ lesson: true, sourceQuote: expect.any(String) });
+  expect(lesson).not.toHaveProperty("placementCheck");
+  // Once taught, a question on the same item carries no passage.
+  const briefs = [];
+  for (let i = 0; i < 4; i++) briefs.push(await study.next(mark(1)));
+  const reviews = briefs.filter((b) => "lesson" in b && !b.lesson);
+  expect(reviews.length).toBeGreaterThan(0);
+  for (const review of reviews) {
+    expect(review).toMatchObject({ placement: false });
+    expect(review).not.toHaveProperty("sourceQuote");
+  }
+});
+
+it("has no waiting brief or reference without a pending question", async () => {
+  const { study } = await setup();
+  expect(await study.waiting()).toBeUndefined();
+  await expect(study.reference()).rejects.toBeInstanceOf(PracticeConflict);
+  const empty = await setup(null);
+  expect(await empty.study.waiting()).toBeUndefined();
+  await expect(empty.study.reference()).rejects.toBeInstanceOf(PracticeConflict);
+});
+
 it("ends the placement test when the learner asks, and keeps it ended", async () => {
   const { study } = await setup();
   expect(await study.next()).toMatchObject({ placement: true });

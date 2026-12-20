@@ -20,7 +20,7 @@ import { examTerms } from "./selector/exams.js";
 import { learnerBeliefs, pickPracticeItem } from "./selector/practice-pick.js";
 import type { Candidate } from "./selector/score.js";
 import { pickStretchPart, type StretchPart } from "./selector/stretch.js";
-import { endPlacement, placementNext } from "./practice-placement.js";
+import { endPlacement, placementNext, placementPosition } from "./practice-placement.js";
 import { practiceSnapshot } from "./practice.js";
 import type { StudentData } from "./store/store.js";
 import type { Tunables } from "./tunables/tunables.js";
@@ -106,7 +106,19 @@ export type ChatBrief =
        * to find out what the learner already knows.
        */
       placement: boolean;
-      sourceQuote: string;
+      /**
+       * During the placement test: this question's number and the most the
+       * check asks, so the learner can see a check is running.
+       */
+      placementCheck?: { number: number; of: number };
+      /**
+       * The source passage, sent only when the learner is meant to read its
+       * content first: a lesson or an explanation. Otherwise it is the
+       * reference answer and stays on the server until the learner has
+       * answered (ADR-0161): `reference()` returns it then. For a stretch
+       * question it is the exam question itself, which has no reference.
+       */
+      sourceQuote?: string;
       fileName: string;
       pages: number[];
       /**
@@ -129,6 +141,21 @@ export type ChatBrief =
        */
       explanation?: { topic: string };
     };
+
+/**
+ * What the chat model marks a free-text answer against, returned only after
+ * the learner has answered (ADR-0161).
+ */
+export interface ChatReference {
+  topic: string;
+  subtopic?: string;
+  /** The source passage; absent for a stretch question, which has no reference. */
+  passage?: string;
+  fileName: string;
+  pages: number[];
+  /** Set for a stretch question: mark it on the subject's own terms. */
+  stretch?: true;
+}
 
 /** An answer the learner gave before, outside the app, with its mark. */
 export interface PastAttempt extends ChatMark {
@@ -301,6 +328,62 @@ export async function openChatStudy(
       c.tunables,
       skip,
     );
+  }
+
+  /** The brief for a waiting question. Only a lesson or explanation carries the passage. */
+  function briefFor(
+    c: Course,
+    pending: NonNullable<ReturnType<PracticeStore["pending"]>>,
+    parts: readonly StretchCandidate[],
+    extra: {
+      stopSuggestion?: StopSuggestion;
+      explained?: boolean;
+      codeMark?: { score: number; feedback: string; misconception?: string };
+    },
+  ): Extract<ChatBrief, { done: false }> {
+    const { explained, ...rest } = extra;
+    const waiting = pending.spec.itemIds[0]!;
+    if (isStretchId(waiting)) {
+      const part = parts.find((p) => stretchId(p) === waiting)!;
+      return {
+        done: false,
+        lesson: false,
+        placement: false,
+        topic: "Stretch question",
+        sourceQuote: part.text,
+        fileName: part.fileName,
+        pages: [],
+        stretch: { note: STRETCH_NOTE },
+        ...(rest.codeMark ? { codeMark: rest.codeMark } : {}),
+      };
+    }
+    const item = c.items.find((i) => i.id === waiting)!;
+    const placement = Boolean(pending.placement);
+    // Taught once a turn with a lesson has been answered (ADR-0147).
+    const taught = c.store.history().some((h) => h.itemId === item.id && !h.kind);
+    const lesson = !placement && !taught;
+    return {
+      done: false,
+      lesson,
+      placement,
+      ...(placement
+        ? {
+            placementCheck: placementPosition(
+              c.items,
+              c.data.map.edges,
+              syllabusHistory(c),
+              c.tunables,
+            ),
+          }
+        : {}),
+      topic: item.label,
+      ...(item.subtopic ? { subtopic: item.subtopic } : {}),
+      ...(lesson || explained ? { sourceQuote: item.sourceQuote } : {}),
+      fileName: item.source.fileName,
+      pages: item.source.pages,
+      ...rest,
+      ...(explained ? { explanation: { topic: item.label } } : {}),
+    };
   }
 
   return {
@@ -501,37 +584,47 @@ export async function openChatStudy(
             },
           }
         : {};
+      return briefFor(c, pending, parts, {
+        ...(stopSuggestion ? { stopSuggestion } : {}),
+        ...(explained ? { explained } : {}),
+        ...codeMarkField,
+      });
+    },
+
+    /**
+     * The waiting brief without starting a session or changing anything, for
+     * showing the question the chat model wrote. Undefined when none waits.
+     */
+    async waiting(): Promise<Extract<ChatBrief, { done: false }> | undefined> {
+      const c = await course();
+      const pending = c?.store.pending();
+      if (!c || !pending) return undefined;
+      return briefFor(c, pending, await stretchParts(), {});
+    },
+
+    /**
+     * The reference for the waiting question: the source passage to mark the
+     * learner's answer against (ADR-0161). Call it only once the learner has
+     * answered; nothing before then carries the passage.
+     */
+    async reference(): Promise<ChatReference> {
+      const c = await course();
+      const pending = c?.store.pending();
+      if (!c || !pending) throw new PracticeConflict("No question is waiting for an answer");
       const waiting = pending.spec.itemIds[0]!;
       if (isStretchId(waiting)) {
-        const part = parts.find((p) => stretchId(p) === waiting)!;
-        return {
-          done: false,
-          lesson: false,
-          placement: false,
-          topic: "Stretch question",
-          sourceQuote: part.text,
-          fileName: part.fileName,
-          pages: [],
-          stretch: { note: STRETCH_NOTE },
-          ...codeMarkField,
-        };
+        const part = (await stretchParts()).find((p) => stretchId(p) === waiting);
+        if (!part) throw new PracticeConflict("No question is waiting for an answer");
+        return { topic: "Stretch question", fileName: part.fileName, pages: [], stretch: true };
       }
-      const item = c.items.find((i) => i.id === pending!.spec.itemIds[0])!;
-      const placement = Boolean(pending.placement);
-      // Taught once a turn with a lesson has been answered (ADR-0147).
-      const taught = c.store.history().some((h) => h.itemId === item.id && !h.kind);
+      const item = c.items.find((i) => i.id === waiting);
+      if (!item) throw new PracticeConflict("No question is waiting for an answer");
       return {
-        done: false,
-        lesson: !placement && !taught,
-        placement,
         topic: item.label,
         ...(item.subtopic ? { subtopic: item.subtopic } : {}),
-        sourceQuote: item.sourceQuote,
+        passage: item.sourceQuote,
         fileName: item.source.fileName,
         pages: item.source.pages,
-        ...(stopSuggestion ? { stopSuggestion } : {}),
-        ...(explained ? { explanation: { topic: item.label } } : {}),
-        ...codeMarkField,
       };
     },
 

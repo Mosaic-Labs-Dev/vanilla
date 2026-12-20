@@ -1,5 +1,5 @@
-import { App } from "@modelcontextprotocol/ext-apps/app-with-deps";
-import { questionHtml, questionProgress, stateHtml } from "@vanilla/ui";
+import { App, applyDocumentTheme } from "@modelcontextprotocol/ext-apps/app-with-deps";
+import { placementLabel, questionHtml, questionProgress, stateHtml } from "@vanilla/ui";
 
 // Keep browser globals local so DOM fetch types do not replace Node’s in server tests.
 declare const document: {
@@ -16,31 +16,46 @@ declare const document: {
 const app = new App({ name: "Vanilla", version: "0.0.0" });
 const root = document.querySelector("main");
 const failure = stateHtml({ kind: "error", reason: "connection" });
-let markedQuestion: string | undefined;
 
-// ADR-0143 supplies the wording only on the following turn, after marking.
-app.ontoolinput = ({ arguments: args }) => {
-  const previous = args?.previous;
-  markedQuestion =
-    previous &&
-    typeof previous === "object" &&
-    "question" in previous &&
-    typeof previous.question === "string"
-      ? previous.question
-      : undefined;
-};
+// Follow the host's light or dark theme. Without one, the page stays light.
+function followTheme(theme: unknown) {
+  if (theme === "light" || theme === "dark") applyDocumentTheme(theme);
+}
+app.onhostcontextchanged = (context) => followTheme(context.theme);
 
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function position(value: unknown): { number: number; of: number } | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { number, of } = value as Record<string, unknown>;
+  return typeof number === "number" && typeof of === "number" ? { number, of } : undefined;
+}
+
+// show_question echoes only learner-facing fields: the topic, the question as
+// written and whether it is part of the placement check (ADR-0161).
 app.ontoolresult = async ({ structuredContent, isError }) => {
-  const topic =
-    structuredContent && typeof structuredContent === "object" && "topic" in structuredContent
-      ? structuredContent.topic
-      : undefined;
-  if (isError || typeof topic !== "string") {
+  const shown = structuredContent && typeof structuredContent === "object" ? structuredContent : {};
+  const fields = shown as Record<string, unknown>;
+  const topic = text(fields.topic);
+  const question = text(fields.question);
+  if (isError || !topic || !question) {
     root.textContent = "Check the chat for the next step.";
     return;
   }
-  const view = { topic, markedQuestion, instruction: "Read the question and reply in chat." };
-  root.innerHTML = questionHtml(view);
+  const label =
+    fields.placement === true
+      ? placementLabel(position(fields.placementCheck))
+      : fields.stretch === true
+        ? "Stretch question, likely beyond the syllabus"
+        : undefined;
+  root.innerHTML = questionHtml({
+    topic,
+    question,
+    instruction: "Reply in chat.",
+    ...(label ? { label } : {}),
+  });
   const section = root.firstElementChild;
   try {
     const result = await app.callServerTool({ name: "study_progress", arguments: {} });
@@ -56,6 +71,9 @@ app.ontoolresult = async ({ structuredContent, isError }) => {
     // Hosts can decline tool calls. The question remains usable in chat.
   }
 };
-app.connect().catch(() => {
-  root.innerHTML = failure;
-});
+app
+  .connect()
+  .then(() => followTheme(app.getHostContext()?.theme))
+  .catch(() => {
+    root.innerHTML = failure;
+  });

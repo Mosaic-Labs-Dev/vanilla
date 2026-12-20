@@ -226,6 +226,7 @@ export {
   STRETCH_NOTE,
   type StretchCandidate,
   type ChatBrief,
+  type ChatReference,
   type ChatMark,
   type ChatOutcome,
   type PastAttempt,

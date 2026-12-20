@@ -1,7 +1,7 @@
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { questionCss, stateHtml } from "@vanilla/ui";
-import { inlineTokenCss } from "@vanilla/ui/inline";
+import { hostThemedTokenCss, mathsCss } from "@vanilla/ui/inline";
 import { buildSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 
@@ -24,20 +24,23 @@ function questionDocument() {
     conditions: entry.pathname.endsWith(".ts") ? ["development"] : [],
   }).outputFiles[0]!.text;
   html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <style>${inlineTokenCss()}
-    body { background: var(--paper) var(--grain); color: var(--ink); font-family: var(--font-interface) }
+    <style>${hostThemedTokenCss()}
+    ${mathsCss()}
+    body { background: var(--paper); color: var(--ink); font-family: var(--font-interface) }
     ${questionCss}</style></head><body>
-    <main>${stateHtml({ kind: "working", step: "Getting your topic" })}</main>
+    <main>${stateHtml({ kind: "working", step: "Getting your question" })}</main>
     <script>${script}</script></body></html>`;
   return html;
 }
 
-// Keep the study tool's schema and callback intact. The SDK exposes metadata
+// Keep the study tools' schemas and callbacks intact. The SDK exposes metadata
 // at registration time and the study module registers several tools together.
+// The panel belongs to show_question: it is the first call that has the
+// question's wording, and it never carries the passage (ADR-0161).
 export class StudyServer extends McpServer {
   override registerTool = new Proxy(super.registerTool, {
     apply(register, server, [name, config, callback]) {
-      if (name === "study_next") {
+      if (name === "show_question") {
         registerAppResource(server, "question", uri, {}, () => ({
           contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: questionDocument() }],
         }));

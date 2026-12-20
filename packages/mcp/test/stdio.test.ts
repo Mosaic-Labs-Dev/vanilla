@@ -86,5 +86,8 @@ it("discovers and calls every local tool through the stdio entry point", async (
     topics: [{ topic: topic.label, attempts: 1 }],
   });
   expect((await call("study_next")).data).toMatchObject({ done: false, topic: topic.label });
+  const question = "Area of a 2 by 5 rectangle?";
+  expect((await call("show_question", { question })).data).toMatchObject({ question });
+  expect((await call("check_answer", { answer: "10" })).text).toContain(topic.sourceQuote);
   expect([...called].sort()).toEqual(tools.map((tool) => tool.name).sort());
 });

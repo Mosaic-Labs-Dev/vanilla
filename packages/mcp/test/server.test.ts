@@ -13,7 +13,7 @@ import {
   TutorLog,
 } from "@vanilla/core";
 import { statusSummary } from "@vanilla/ui";
-import { inlineTokenCss } from "@vanilla/ui/inline";
+import { hostThemedTokenCss, inlineTokenCss } from "@vanilla/ui/inline";
 import { createServer } from "../src/server.js";
 
 /** Sends one JSON-RPC request to the handler and returns its result. */
@@ -192,7 +192,7 @@ describe("MCP server", () => {
 });
 
 describe("study_next", () => {
-  it("lists a self-contained MCP Apps resource linked from study_next", async () => {
+  it("lists a self-contained MCP Apps resource linked from show_question", async () => {
     const { db, deps } = await setup();
     onTestFinished(() => db.close());
     const handler = createMcpHandler(() => createServer({ ...deps, db }));
@@ -203,13 +203,18 @@ describe("study_next", () => {
     const { tools } = await call(handler, "tools/list");
     expect(tools).toContainEqual(
       expect.objectContaining({
-        name: "study_next",
+        name: "show_question",
         _meta: expect.objectContaining({ ui: { resourceUri: uri } }),
       }),
     );
+    const study = tools.find((tool: { name: string }) => tool.name === "study_next");
+    expect(study._meta?.ui).toBeUndefined();
     const { contents } = await call(handler, "resources/read", { uri });
     expect(contents[0]).toMatchObject({ uri, mimeType });
-    expect(contents[0].text).toContain(inlineTokenCss());
+    // Follows the host's theme on a plain background, not the system's.
+    expect(contents[0].text).toContain(hostThemedTokenCss());
+    expect(contents[0].text).not.toContain("prefers-color-scheme");
+    expect(contents[0].text).not.toMatch(/background:[^;]*var\(--grain\)/);
     expect(contents[0].text).toContain("study_progress");
     expect(contents[0].text).not.toContain("<input");
   });
@@ -229,8 +234,10 @@ describe("study_next", () => {
     await store.save(data);
     const deps = { store, tunables: await loadTunables(), tutorLog: new TutorLog(db), db };
     const handler = createMcpHandler(() => createServer(deps));
-    return (args: object = {}) =>
-      call(handler, "tools/call", { name: "study_next", arguments: args });
+    return Object.assign(
+      (args: object = {}) => call(handler, "tools/call", { name: "study_next", arguments: args }),
+      { handler },
+    );
   }
 
   it("returns a brief from the saved course and saves the chat model's mark", async () => {
@@ -371,6 +378,66 @@ describe("study_next", () => {
     const moved = await study({ skipped: true });
     expect(moved.isError).toBeUndefined();
     expect(moved.structuredContent).not.toHaveProperty("explanation");
+  });
+
+  it("keeps the passage out of every result until the learner has answered", async () => {
+    const passage = "The area of a rectangle is its length times its width.";
+    const study = await studySetup();
+    const handler = study.handler;
+    const tool = (name: string, args: object = {}) =>
+      call(handler, "tools/call", { name, arguments: args });
+    // Text, structuredContent and _meta: the whole result as the client gets it.
+    const leaks = (result: object) => JSON.stringify(result).includes(passage);
+    const answer = {
+      question: "Area of a 3 by 4 rectangle?",
+      answer: "12",
+      score: 1,
+      markingConfidence: 0.9,
+      feedback: "Right.",
+    };
+
+    // Placement: the brief and the shown question carry no passage.
+    const placement = await study();
+    expect(placement.structuredContent).toMatchObject({
+      placement: true,
+      placementCheck: { number: 1, of: 1 },
+    });
+    expect(placement.content[0].text).toContain("question 1 of up to 1");
+    expect(leaks(placement)).toBe(false);
+    const shown = await tool("show_question", { question: answer.question });
+    expect(shown.structuredContent).toMatchObject({
+      topic: "Area of a rectangle",
+      question: answer.question,
+      placement: true,
+      placementCheck: { number: 1, of: 1 },
+    });
+    expect(leaks(shown)).toBe(false);
+    // Only the call that carries the answer returns the passage.
+    const checked = await tool("check_answer", { answer: "12" });
+    expect(checked.content[0].text).toContain(passage);
+    expect(checked.structuredContent).toMatchObject({ passage });
+
+    // The lesson teaches from the passage; the review question after it does not.
+    const lesson = await study({ previous: answer });
+    expect(lesson.structuredContent).toMatchObject({ lesson: true, sourceQuote: passage });
+    expect(leaks(await tool("show_question", { question: answer.question }))).toBe(false);
+    const review = await study({ previous: answer });
+    expect(review.structuredContent).toMatchObject({ lesson: false, placement: false });
+    expect(leaks(review)).toBe(false);
+    expect(leaks(await tool("show_question", { question: answer.question }))).toBe(false);
+    expect((await tool("check_answer", { answer: "12" })).content[0].text).toContain(passage);
+  });
+
+  it("refuses to show or check a question when none is waiting", async () => {
+    const study = await studySetup();
+    const tool = (name: string, args: object) =>
+      call(study.handler, "tools/call", { name, arguments: args });
+    const shown = await tool("show_question", { question: "Area?" });
+    expect(shown.isError).toBe(true);
+    expect(shown.content[0].text).toContain("Call study_next first");
+    const checked = await tool("check_answer", { answer: "12" });
+    expect(checked.isError).toBe(true);
+    expect(checked.content[0].text).toContain("No question is waiting");
   });
 
   it("explains a mark sent with no question waiting", async () => {
