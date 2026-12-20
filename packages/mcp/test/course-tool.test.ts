@@ -3,15 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import {
-  JsonFileStore,
-  loadTunables,
-  MapStore,
-  openDatabase,
-  PAPER_GUESS_SYSTEM,
-  TutorLog,
-} from "@vanilla/core";
+import { JsonFileStore, loadTunables, MapStore, openDatabase, TutorLog } from "@vanilla/core";
 import { geometryCourse } from "../../core/test/fixtures/geometry/course.js";
+import { geometrySubmission } from "../../core/test/fixtures/geometry/submission.js";
 import { createServer } from "../src/server.js";
 
 // The fixture begins at page text. Replace only PDF decoding.
@@ -22,7 +16,7 @@ vi.mock("unpdf", () => ({
   }),
 }));
 
-// Keep the fixture's file order, which its scripted replies follow.
+// Keep the fixture's file order, so the recipe lists files as the fixture does.
 const order = geometryCourse().documents.map((d) => d.name);
 vi.mock("node:fs/promises", async (original) => {
   const fs = await original<typeof import("node:fs/promises")>();
@@ -60,10 +54,11 @@ async function call(handler: ReturnType<typeof createMcpHandler>, name: string, 
   return JSON.parse(json).result;
 }
 
-it("builds a course from a folder in chat, then studies it", async () => {
+async function setup(extra: Record<string, string> = {}) {
   const fixture = geometryCourse();
   const folder = mkdtempSync(join(tmpdir(), "vanilla-course-"));
   for (const doc of fixture.documents) writeFileSync(join(folder, doc.name), doc.pages.join("\f"));
+  for (const [name, text] of Object.entries(extra)) writeFileSync(join(folder, name), text);
   const dataDir = mkdtempSync(join(tmpdir(), "vanilla-data-"));
   const db = openDatabase(":memory:");
   const deps = {
@@ -73,26 +68,38 @@ it("builds a course from a folder in chat, then studies it", async () => {
     db,
     dataDir,
   };
-  const handler = createMcpHandler(() => createServer(deps));
+  return { folder, dataDir, db, deps, handler: createMcpHandler(() => createServer(deps)) };
+}
 
-  let replies: { id: string; text: string }[] = [];
-  let result;
-  for (let round = 0; round < 100; round++) {
-    result = await call(handler, "build_course", { folder, replies });
-    if (!result.structuredContent) break;
-    replies = [];
-    for (const { id, request } of result.structuredContent.pending)
-      replies.push({ id, text: (await fixture.llm.complete(request)).text });
-  }
-  expect(result.content[0].text).toContain("is built");
+it("builds a course in chat with one recipe and one save, then studies it", async () => {
+  const { folder, handler } = await setup();
+  // Call 1: the whole recipe, with every file's text.
+  const recipe = await call(handler, "build_course", { folder });
+  expect(recipe.content[0].text).toContain("# Build the course in one go");
+  expect(recipe.content[0].text).toContain("--- page 2 ---\nArea\nThe area of a rectangle");
+  expect(recipe.structuredContent).toEqual({
+    included: ["L2.pdf", "Exam.pdf", "Outline.pdf", "L1.pdf"],
+    deferred: [],
+  });
+  // Call 2: the whole course map.
+  const built = await call(handler, "save_course", { folder, ...geometrySubmission() });
+  expect(built.content[0].text).toContain(
+    "The course dev is built: 2 topics and 1 prerequisite links",
+  );
+  expect(built.structuredContent).toEqual({ status: "built", items: 2, edges: 1 });
+
   const brief = await call(handler, "study_next", {});
   expect(brief.structuredContent).toMatchObject({ done: false });
   const again = await call(handler, "build_course", { folder });
   expect(again.content[0].text).toContain("already saved");
 
-  // A second course under its own name. The same files make the same
-  // requests, so the stored replies build it in one pass.
-  const second = await call(handler, "build_course", { course: "paper-2", folder });
+  // A second course under its own name.
+  await call(handler, "build_course", { course: "paper-2", folder });
+  const second = await call(handler, "save_course", {
+    course: "paper-2",
+    folder,
+    ...geometrySubmission(),
+  });
   expect(second.content[0].text).toContain("The course paper-2 is built");
   expect((await call(handler, "list_courses", {})).structuredContent).toEqual({
     courses: ["dev", "paper-2"],
@@ -110,74 +117,52 @@ it("builds a course from a folder in chat, then studies it", async () => {
   expect(await progress("dev")).toMatchObject({ examDate: null, answered: 0 });
 });
 
-it("continues a build in a new chat from the saved replies", async () => {
-  const fixture = geometryCourse();
-  const folder = mkdtempSync(join(tmpdir(), "vanilla-course-"));
-  for (const doc of fixture.documents) writeFileSync(join(folder, doc.name), doc.pages.join("\f"));
-  const dataDir = mkdtempSync(join(tmpdir(), "vanilla-data-"));
-  const db = openDatabase(":memory:");
-  const deps = {
-    store: new JsonFileStore(dataDir),
-    tunables: await loadTunables(),
-    tutorLog: new TutorLog(db),
-    db,
-    dataDir,
-  };
-  // Each chat is a new server session over the same data folder and database.
+it("lists every fix in one reply and builds once the corrected part is sent", async () => {
+  const { folder, handler } = await setup();
+  const bad = geometrySubmission();
+  bad.lectures![1]!.items[0]!.sourceQuote = "To find an area of a rectangle.";
+  bad.papers![0]!.questions[0]!.parts[1]!.primary = ["l2-volumes"];
+  const first = await call(handler, "save_course", { folder, ...bad });
+  expect(first.structuredContent.status).toBe("fix");
+  const text: string = first.content[0].text;
+  expect(text).toContain("Send only the corrected parts:");
+  expect(text).toContain(`1. L2.pdf, item "base": sourceQuote not found on its pages (2)`);
+  expect(text).toContain(`2. Exam.pdf, part Q1(b): "l2-volumes" is not an item ID.`);
+
+  const good = geometrySubmission();
+  const fixed = await call(handler, "save_course", {
+    folder,
+    lectures: good.lectures,
+    papers: good.papers,
+  });
+  expect(fixed.content[0].text).toContain("is built");
+});
+
+it("continues a build in a new chat from the saved parts", async () => {
+  const { folder, deps } = await setup();
   const chat = () => createMcpHandler(() => createServer(deps));
-  const answer = async (result: {
-    structuredContent: { pending: { id: string; request: never }[] };
-  }) =>
-    Promise.all(
-      result.structuredContent.pending.map(async ({ id, request }) => ({
-        id,
-        text: (await fixture.llm.complete(request)).text,
-      })),
-    );
+  const { links, papers, ...rest } = geometrySubmission();
   const first = chat();
-  const opened = await call(first, "build_course", { folder });
-  await call(first, "build_course", { folder, replies: await answer(opened) });
+  await call(first, "build_course", { folder });
+  const part = await call(first, "save_course", { folder, ...rest });
+  expect(part.content[0].text).toContain("Saved. Still to send: links");
 
   const second = chat();
-  let result = await call(second, "build_course", { folder });
-  expect(result.structuredContent.answered).toBeGreaterThan(0);
-  expect(result.content[0].text).toContain("can continue in a new chat");
-  for (let round = 0; round < 100 && result.structuredContent; round++)
-    result = await call(second, "build_course", { folder, replies: await answer(result) });
-  expect(result.content[0].text).toContain("is built");
+  const resumed = await call(second, "build_course", { folder });
+  expect(resumed.content[0].text).toContain("Earlier saves for this course are kept.");
+  expect(resumed.content[0].text).toContain("papers: Exam.pdf");
+  const done = await call(second, "save_course", { folder, links, papers });
+  expect(done.content[0].text).toContain("is built");
 });
 
 it("reviews guessed topics and timed-paper choices after a chat build (#539)", async () => {
-  const fixture = geometryCourse();
-  const folder = mkdtempSync(join(tmpdir(), "vanilla-course-"));
-  for (const doc of fixture.documents) writeFileSync(join(folder, doc.name), doc.pages.join("\f"));
-  const dataDir = mkdtempSync(join(tmpdir(), "vanilla-data-"));
-  const db = openDatabase(":memory:");
-  const deps = {
-    store: new JsonFileStore(dataDir),
-    tunables: await loadTunables(),
-    tutorLog: new TutorLog(db),
-    db,
-    dataDir,
-  };
-  const handler = createMcpHandler(() => createServer(deps));
-  // The tagging reply leaves Q1(a) untagged, so the build asks for a guess.
-  const reply = async (request: { system?: string }) => {
-    if (request.system === PAPER_GUESS_SYSTEM)
-      return JSON.stringify({ parts: [{ partId: "Q1(a)", itemId: "l1-area" }] });
-    const data = JSON.parse((await fixture.llm.complete(request as never)).text);
-    if (data.parts && !data.questions) data.parts[0].primary = [];
-    return JSON.stringify(data);
-  };
-  let replies: { id: string; text: string }[] = [];
-  let result;
-  for (let round = 0; round < 100; round++) {
-    result = await call(handler, "build_course", { folder, replies });
-    if (!result.structuredContent) break;
-    replies = [];
-    for (const { id, request } of result.structuredContent.pending)
-      replies.push({ id, text: await reply(request) });
-  }
+  const { folder, dataDir, db, handler } = await setup();
+  // Q1(a) has no primary item, so its topic is the model's guess.
+  const submission = geometrySubmission();
+  const part = submission.papers![0]!.questions[0]!.parts[0]!;
+  part.primary = [];
+  part.guess = "l1-area";
+  const result = await call(handler, "save_course", { folder, ...submission });
   expect(result.content[0].text).toContain("review_course");
   // The built course is copied into the database under its name (ADR-0154).
   const copy = new MapStore(db, new TutorLog(db).localLearner(), "dev");
@@ -232,65 +217,33 @@ it("reviews guessed topics and timed-paper choices after a chat build (#539)", a
 });
 
 it("names files that cannot be used and builds without them when asked to skip them", async () => {
-  const fixture = geometryCourse();
-  const folder = mkdtempSync(join(tmpdir(), "vanilla-course-"));
-  for (const doc of fixture.documents) writeFileSync(join(folder, doc.name), doc.pages.join("\f"));
-  writeFileSync(join(folder, "Outline2.pdf"), "Faculty course outline\fLectures and assessment.");
-  writeFileSync(join(folder, "Marks.pdf"), "Mark scheme for the 2025 paper\fQ1 answers.");
-  const dataDir = mkdtempSync(join(tmpdir(), "vanilla-data-"));
-  const db = openDatabase(":memory:");
-  const deps = {
-    store: new JsonFileStore(dataDir),
-    tunables: await loadTunables(),
-    tutorLog: new TutorLog(db),
-    db,
-    dataDir,
-  };
-  const handler = createMcpHandler(() => createServer(deps));
-  const extra = (kind: string) =>
-    JSON.stringify({
-      kind,
-      title: "Extra",
-      description: "Extra file",
-      year: null,
-      number: null,
-      numberEnd: null,
-      confidence: 1,
-      reason: "Test file.",
-    });
-  const run = async (skip?: string[]) => {
-    let replies: { id: string; text: string }[] = [];
-    let result;
-    for (let round = 0; round < 100; round++) {
-      result = await call(handler, "build_course", { folder, replies, ...(skip ? { skip } : {}) });
-      if (!result.structuredContent) break;
-      replies = [];
-      for (const { id, request } of result.structuredContent.pending) {
-        const content = JSON.stringify(request.messages);
-        const text = content.includes("Outline2.pdf")
-          ? extra("syllabus")
-          : content.includes("Marks.pdf")
-            ? extra("mark-scheme")
-            : (await fixture.llm.complete(request)).text;
-        replies.push({ id, text });
-      }
-    }
-    return result.content[0].text as string;
-  };
+  const { folder, handler } = await setup({
+    "Outline2.pdf": "Faculty course outline\fLectures and assessment.",
+    "Marks.pdf": "Mark scheme for the 2025 paper\fQ1 answers.",
+  });
+  const recipe = await call(handler, "build_course", { folder });
+  expect(recipe.structuredContent.included).toContain("Marks.pdf");
+  const submission = geometrySubmission();
+  const files = submission.files!;
+  const first = await call(handler, "save_course", {
+    folder,
+    ...submission,
+    files: [
+      ...files,
+      { fileName: "Outline2.pdf", kind: "syllabus", number: null, year: null },
+      { fileName: "Marks.pdf", kind: "mark-scheme", number: null, year: 2025 },
+    ],
+  });
+  const fixes: string = first.content[0].text;
+  expect(fixes).toContain("only one syllabus is supported (found Outline.pdf, Outline2.pdf)");
+  expect(fixes).toContain("Add Marks.pdf to `skip`");
 
-  const twoSyllabi = await run();
-  expect(twoSyllabi).toContain("Select only one syllabus");
-  expect(twoSyllabi).toContain("Outline.pdf");
-  expect(twoSyllabi).toContain("Outline2.pdf");
-  expect(twoSyllabi).toContain("`skip`");
-
-  const markScheme = await run(["Outline2.pdf"]);
-  expect(markScheme).toContain("Mark schemes and supervision sheets are not supported yet");
-  expect(markScheme).toContain("Marks.pdf");
-  expect(markScheme).toContain("`skip`");
-
-  const built = await run(["Outline2.pdf", "Marks.pdf", "Missing.pdf"]);
-  expect(built).toContain("Left out as asked: Outline2.pdf, Marks.pdf.");
-  expect(built).toContain("No file named Missing.pdf was found to skip.");
-  expect(built).toContain("is built");
+  const built = await call(handler, "save_course", {
+    folder,
+    skip: ["Outline2.pdf", "Marks.pdf", "Missing.pdf"],
+    files,
+  });
+  expect(built.content[0].text).toContain("Left out as asked: Outline2.pdf, Marks.pdf.");
+  expect(built.content[0].text).toContain("No file named Missing.pdf was found to skip.");
+  expect(built.content[0].text).toContain("is built");
 });

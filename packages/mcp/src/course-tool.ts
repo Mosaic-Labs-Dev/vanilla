@@ -1,18 +1,22 @@
-// Builds the learner's course from a local folder inside the chat (ADR-0144).
-// The server reads the files; the chat model answers each extraction request.
+// Builds the learner's course from a local folder inside the chat (ADR-0161).
+// The server reads the files and hands the chat model one recipe; the model
+// sends the whole course map back with save_course, and the server checks it.
 
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  buildCoursePass,
-  CourseBuildReplies,
-  CourseFilesError,
+  CourseDrafts,
   CourseInputError,
   courseCopy,
+  courseRecipe,
+  CourseSubmission,
+  fileTexts,
   initialCourse,
   JsonFileStore,
+  missingParts,
+  saveCoursePart,
   TutorLog,
   type CourseReview,
   type Tunables,
@@ -23,8 +27,8 @@ import { z } from "zod";
 import { chooseCourse, chooseText, courseName, DEFAULT_COURSE } from "./courses.js";
 
 async function readFolder(folder: string): Promise<UploadedDocument[]> {
-  // Directory order is stable for an unchanged folder, which keeps each
-  // request, and so each stored reply, the same from one pass to the next.
+  // Directory order is stable for an unchanged folder, so the recipe lists
+  // files the same way on every call.
   const names = (await readdir(folder)).filter((n) => !n.startsWith("."));
   const docs: UploadedDocument[] = [];
   for (const name of names) {
@@ -41,16 +45,15 @@ async function readFolder(folder: string): Promise<UploadedDocument[]> {
 }
 
 export const COURSE_INSTRUCTIONS =
-  "To build the learner's course, call build_course with the folder of their lecture PDFs, syllabus and past papers. " +
-  "It returns model requests: answer each one exactly as its system text asks (usually only JSON), " +
-  "then call build_course again with the same folder and your replies. Repeat until it says the course is built. " +
-  "If it says some files cannot be used (a second syllabus, mark schemes, supervision sheets), call it again " +
-  "with their names in `skip`; the learner does not need to move any files. " +
-  "Do not show the requests to the learner; tell them briefly that the course is being built. " +
+  "To build the learner's course, call build_course once with the folder of their lecture PDFs, syllabus and past papers. " +
+  "It returns the whole recipe: every file's text, the steps and the shape of the result. Work through it yourself, " +
+  "then send the course map with save_course (in one call, or a few if it is too long for one message). " +
+  "If save_course lists fixes, correct exactly those parts and send only them again. " +
+  "If a file cannot be used (a second syllabus, a mark scheme, a supervision sheet), put its name in `skip` on every " +
+  "call; the learner does not need to move any files. " +
+  "Do not show the recipe or the map to the learner; tell them briefly that the course is being built. " +
   "For a second course (another paper), give it a new `course` name and keep that name on every call. " +
-  "Every reply is saved as soon as it is sent, so a build can continue in a new chat: if this chat is " +
-  "getting long, tell the learner to open a new chat and ask to continue building, then call build_course " +
-  "with the same folder and course name. " +
+  "Every save is kept, so a build can continue in a new chat: call build_course again and send only what is missing. " +
   "Once a course is built, call review_course and go through it with the learner: for each exam part " +
   "whose topic was guessed, ask whether the guess is right, another topic fits, or no topic fits; for " +
   "each past paper, ask whether to save it for timed conditions or allow direct practice (suggest " +
@@ -99,107 +102,152 @@ export function registerCourseTool(
   dataDir: string,
   tunables: Tunables,
 ): void {
+  const learner = () => new TutorLog(db).localLearner();
+  const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
+  const skipInput = z
+    .array(z.string())
+    .optional()
+    .describe(
+      "File names in the folder to leave out, such as a second syllabus or a mark scheme. " +
+        "Keep the same list on every call.",
+    );
+  const folderInput = z
+    .string()
+    .regex(/\S/)
+    .describe("Absolute path of the folder holding the course files");
+
+  /** The folder's files without the skipped ones, and a note on the skip list. */
+  async function courseFiles(folder: string, skip: string[] | undefined) {
+    const skipped = new Set(skip ?? []);
+    const all = await readFolder(folder);
+    const documents = all.filter((d) => !skipped.has(d.name));
+    const unknown = [...skipped].filter((n) => !all.some((d) => d.name === n));
+    const note =
+      (skipped.size > unknown.length
+        ? `Left out as asked: ${[...skipped].filter((n) => !unknown.includes(n)).join(", ")}. `
+        : "") + (unknown.length ? `No file named ${unknown.join(", ")} was found to skip. ` : "");
+    return { documents, note };
+  }
+
+  /** The course writer, or a message when a course of that name is already saved. */
+  async function writerFor(name: string) {
+    const writer = initialCourse(
+      dataDir,
+      name,
+      courseCopy(() => db, name),
+    );
+    try {
+      await writer.checkAvailable();
+      return { writer };
+    } catch (error) {
+      if (!(error instanceof CourseInputError)) throw error;
+      return {
+        taken:
+          `A course named ${name} is already saved and was not replaced. ` +
+          "To build another course, use a new `course` name.",
+      };
+    }
+  }
+
+  // One call gives the whole recipe (ADR-0161). The text budget is TBD (C122).
+  const budget = tunables.sourceOf("C122") === "unset" ? null : tunables.number("C122");
   server.registerTool(
     "build_course",
     {
       title: "Build the course from a folder",
       description:
-        "Build the learner's course map from a folder of lecture PDFs (and optionally a syllabus and past papers) " +
-        "on this computer. Returns model requests to answer; call again with replies until the course is built.",
+        "Start building the learner's course map from a folder of lecture PDFs (and optionally a syllabus and past " +
+        "papers) on this computer. Returns the files' text and the full recipe; send the result with save_course.",
       inputSchema: z.object({
         course: courseName,
-        folder: z
-          .string()
-          .regex(/\S/)
-          .describe("Absolute path of the folder holding the course files"),
-        replies: z
-          .array(
-            z.object({
-              id: z.string().regex(/^[0-9a-f]{32}$/u),
-              text: z.string().describe("Your full reply to that request"),
-            }),
-          )
-          .optional()
-          .describe("Your replies to the requests from the last call"),
-        skip: z
+        folder: folderInput,
+        skip: skipInput,
+        read: z
           .array(z.string())
           .optional()
-          .describe(
-            "File names in the folder to leave out, such as a second syllabus or a mark scheme. " +
-              "Keep the same list on every call.",
-          ),
+          .describe("Only when the recipe lists files to read: their names, to get their text"),
       }),
     },
-    async ({ course, folder, replies, skip }) => {
-      const store = new CourseBuildReplies(db, new TutorLog(db).localLearner());
-      for (const r of replies ?? []) store.put(r.id, r.text);
+    async ({ course, folder, skip, read }) => {
       const name = course ?? DEFAULT_COURSE;
-      const writer = initialCourse(
-        dataDir,
-        name,
-        courseCopy(() => db, name),
-      );
-      const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
-      try {
-        try {
-          await writer.checkAvailable();
-        } catch (error) {
-          if (!(error instanceof CourseInputError)) throw error;
-          return text(
-            `A course named ${name} is already saved and was not replaced. ` +
-              "To build another course, call build_course with a new `course` name.",
-          );
-        }
-        const skipped = new Set(skip ?? []);
-        const all = await readFolder(folder);
-        const documents = all.filter((d) => !skipped.has(d.name));
-        const unknown = [...skipped].filter((n) => !all.some((d) => d.name === n));
-        const note =
-          (skipped.size > unknown.length
-            ? `Left out as asked: ${[...skipped].filter((n) => !unknown.includes(n)).join(", ")}. `
-            : "") +
-          (unknown.length ? `No file named ${unknown.join(", ")} was found to skip. ` : "");
-        if (!documents.length) return text("No PDF or text files were found in that folder.");
-        const pass = await buildCoursePass(documents, store, writer.save, { tunables });
-        if (pass.status === "built")
-          return text(
-            `${note}The course ${name} is built: ${pass.items} topics and ${pass.edges} prerequisite links. ` +
-              "Call review_course to check it with the learner; they can start revising with study_next.",
-          );
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text:
-                note +
-                `${pass.answered} requests answered so far (all saved; the build can continue in a new chat). ` +
-                "Answer these and call build_course again with the same folder and your replies:\n\n" +
-                pass.pending
-                  .map(
-                    (p) =>
-                      `### Request ${p.id}\n` +
-                      (p.problems?.length
-                        ? "Your earlier reply to this request failed checks. Answer it again and fix: " +
-                          `${p.problems.join(" ")}\n`
-                        : "") +
-                      `[system]\n${p.request.system ?? ""}\n` +
-                      p.request.messages.map((m) => `[${m.role}]\n${m.content}`).join("\n"),
-                  )
-                  .join("\n\n"),
-            },
-          ],
-          structuredContent: { answered: pass.answered, pending: pass.pending },
-        };
-      } catch (error) {
-        if (error instanceof CourseFilesError)
-          return text(
-            `${error.message} To go on without them, call build_course again with the same folder ` +
-              `and \`skip\` set to the file names to leave out (${error.files.map((f) => JSON.stringify(f)).join(", ")} ` +
-              "are the files involved; for a second syllabus keep one of them).",
-          );
-        if (error instanceof CourseInputError) return text(error.message);
-        throw error;
+      const { taken } = await writerFor(name);
+      if (taken) return text(taken);
+      const { documents, note } = await courseFiles(folder, skip);
+      if (!documents.length) return text("No PDF or text files were found in that folder.");
+      if (read?.length) {
+        const wanted = documents.filter((d) => read.includes(d.name));
+        const files = fileTexts(wanted, budget);
+        const unknown = read.filter((n) => !documents.some((d) => d.name === n));
+        return text(
+          (unknown.length ? `No file named ${unknown.join(", ")} is in the course. ` : "") +
+            (files.deferred.length
+              ? `These did not fit and need another call: ${files.deferred.join(", ")}.\n\n`
+              : "") +
+            files.text,
+        );
       }
+      const drafts = new CourseDrafts(db, learner());
+      const sent = missingParts(documents, drafts.get(name, folder));
+      const resume =
+        drafts.get(name, folder).files !== undefined
+          ? `Earlier saves for this course are kept. Still to send: ${sent.join("; ") || "nothing"}.\n\n`
+          : "";
+      const recipe = courseRecipe(documents, budget);
+      return {
+        ...text(note + resume + recipe.text),
+        structuredContent: { included: recipe.included, deferred: recipe.deferred },
+      };
+    },
+  );
+
+  server.registerTool(
+    "save_course",
+    {
+      title: "Save the built course map",
+      description:
+        "Send the course map made from build_course's recipe: all of it, or some parts at a time. Earlier saves " +
+        "are kept and a part sent again replaces the old one. Returns one list of fixes if a check fails, or " +
+        "what is still to send, or that the course is built.",
+      inputSchema: CourseSubmission.extend({
+        course: courseName,
+        folder: folderInput,
+        skip: skipInput,
+      }),
+    },
+    async ({ course, folder, skip, ...update }) => {
+      const name = course ?? DEFAULT_COURSE;
+      const { writer, taken } = await writerFor(name);
+      if (taken || !writer) return text(taken ?? "");
+      const { documents, note } = await courseFiles(folder, skip);
+      if (!documents.length) return text("No PDF or text files were found in that folder.");
+      const drafts = new CourseDrafts(db, learner());
+      const outcome = await saveCoursePart(
+        documents,
+        drafts,
+        { course: name, folder },
+        update,
+        writer.save,
+        { tunables },
+      );
+      if (outcome.status === "built")
+        return {
+          ...text(
+            `${note}The course ${name} is built: ${outcome.items} topics and ${outcome.edges} prerequisite links. ` +
+              "Call review_course to check it with the learner; they can start revising with study_next.",
+          ),
+          structuredContent: outcome,
+        };
+      const still = outcome.missing.length ? `Still to send: ${outcome.missing.join("; ")}.` : "";
+      if (outcome.status === "incomplete")
+        return { ...text(`${note}Saved. ${still}`), structuredContent: outcome };
+      return {
+        ...text(
+          `${note}Saved, but these need fixing. Send only the corrected parts:\n` +
+            outcome.fixes.map((fix, i) => `${i + 1}. ${fix}`).join("\n") +
+            (still ? `\n${still}` : ""),
+        ),
+        structuredContent: outcome,
+      };
     },
   );
 

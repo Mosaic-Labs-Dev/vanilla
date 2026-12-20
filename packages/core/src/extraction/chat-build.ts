@@ -90,7 +90,7 @@ export class CourseBuildReplies {
   count(): number {
     const row = this.db
       .prepare(
-        "SELECT COUNT(*) AS n FROM course_build_replies WHERE learner_id = ? AND request_hash NOT LIKE ?",
+        "SELECT COUNT(*) AS n FROM course_build_replies WHERE learner_id = ? AND request_hash NOT LIKE ? AND request_hash NOT LIKE 'draft:%'",
       )
       .get(this.learnerId, `${REJECTED}%`);
     return Number(row?.n ?? 0);
