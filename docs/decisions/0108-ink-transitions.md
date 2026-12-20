@@ -1,8 +1,8 @@
 # ADR-0108: Keep ink transitions optional
 
-- **Status:** Proposed (pending human review) in [#468](https://github.com/Mosaic-Labs-Dev/vanilla/issues/468)
+- **Status:** Accepted ([#468](https://github.com/Mosaic-Labs-Dev/vanilla/issues/468), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A26](../parameters.md#a26)

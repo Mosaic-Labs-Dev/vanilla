@@ -1,6 +1,6 @@
 # ADR-0025: Propagation fades over 1 to 2 hops
 
-- **Status:** Proposed (pending [human review #449](https://github.com/Mosaic-Labs-Dev/vanilla/issues/449))
+- **Status:** Accepted ([#449](https://github.com/Mosaic-Labs-Dev/vanilla/issues/449), 2026-12-20)
 - **Date:** 2026-12-15
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None

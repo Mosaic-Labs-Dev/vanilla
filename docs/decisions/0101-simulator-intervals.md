@@ -1,8 +1,8 @@
 # ADR-0101: Compare selector rules with paired intervals over complete paper rotations
 
-- **Status:** Proposed ([human review #390](https://github.com/Mosaic-Labs-Dev/vanilla/issues/390))
+- **Status:** Accepted ([#390](https://github.com/Mosaic-Labs-Dev/vanilla/issues/390), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C72](../parameters.md#c72), [C73](../parameters.md#c73)

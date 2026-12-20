@@ -1,8 +1,8 @@
 # ADR-0079: Test a learner-specific correction to generated question difficulty
 
-- **Status:** Proposed (pending human review in [#223](https://github.com/Mosaic-Labs-Dev/vanilla/issues/223))
+- **Status:** Accepted ([#223](https://github.com/Mosaic-Labs-Dev/vanilla/issues/223), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C4](../parameters.md#c4)

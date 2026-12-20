@@ -1,8 +1,8 @@
 # ADR-0084: Mark a choice only when the key identifies the item score
 
-- **Status:** Proposed (pending human review in [#267](https://github.com/Mosaic-Labs-Dev/vanilla/issues/267))
+- **Status:** Accepted ([#267](https://github.com/Mosaic-Labs-Dev/vanilla/issues/267), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A14](../parameters.md#a14)

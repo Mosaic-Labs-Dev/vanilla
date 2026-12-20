@@ -1,8 +1,8 @@
 # ADR-0136: Separate a simulated pass from a wrong answer
 
-- **Status:** Proposed ([human review #649](https://github.com/Mosaic-Labs-Dev/vanilla/issues/649))
+- **Status:** Accepted ([#649](https://github.com/Mosaic-Labs-Dev/vanilla/issues/649), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C91](../parameters.md#c91), [C92](../parameters.md#c92), [C93](../parameters.md#c93), [C94](../parameters.md#c94)

@@ -1,8 +1,8 @@
 # ADR-0132: End the first run when the learner drops their material
 
-- **Status:** Proposed in [#599](https://github.com/Mosaic-Labs-Dev/vanilla/issues/599)
+- **Status:** Accepted ([#599](https://github.com/Mosaic-Labs-Dev/vanilla/issues/599), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending human review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None while proposed. Would replace the timing of the questions in [ADR-0033](0033-onboarding-lesson-richness.md) and [ADR-0067](0067-model-quality-cost-picker.md).
 - **Superseded by:** None
 - **Parameters:** None

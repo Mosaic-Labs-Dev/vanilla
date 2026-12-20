@@ -1,8 +1,8 @@
 # ADR-0135: Keep study marks consistent with the answered rubric
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#647](https://github.com/Mosaic-Labs-Dev/vanilla/issues/647), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending [#647](https://github.com/Mosaic-Labs-Dev/vanilla/issues/647)
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A11](../parameters.md#a11)

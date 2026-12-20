@@ -1,6 +1,6 @@
 # ADR-0044: Reserve past papers for timed practice; drill with isomorphs
 
-- **Status:** Proposed
+- **Status:** Accepted ([#415](https://github.com/Mosaic-Labs-Dev/vanilla/issues/415), [#431](https://github.com/Mosaic-Labs-Dev/vanilla/issues/431), 2026-12-20)
 - **Date:** 2026-12-15
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None

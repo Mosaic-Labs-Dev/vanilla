@@ -1,8 +1,8 @@
 # ADR-0097: Explain missed rubric parts after marking
 
-- **Status:** Proposed (pending human review in [#310](https://github.com/Mosaic-Labs-Dev/vanilla/issues/310))
+- **Status:** Accepted ([#310](https://github.com/Mosaic-Labs-Dev/vanilla/issues/310), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None added. Uses [A10](../parameters.md#a10) and [A12](../parameters.md#a12).

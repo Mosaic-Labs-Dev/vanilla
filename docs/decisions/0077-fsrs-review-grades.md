@@ -1,8 +1,8 @@
 # ADR-0077: Test binary FSRS grades for marked reviews
 
-- **Status:** proposed (pending human review) in [#209](https://github.com/Mosaic-Labs-Dev/vanilla/issues/209)
+- **Status:** Accepted ([#209](https://github.com/Mosaic-Labs-Dev/vanilla/issues/209), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [B24](../parameters.md#b24)

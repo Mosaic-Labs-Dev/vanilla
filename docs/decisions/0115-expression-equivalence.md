@@ -1,8 +1,8 @@
 # ADR-0115: Require domain evidence before accepting equivalent expressions
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#497](https://github.com/Mosaic-Labs-Dev/vanilla/issues/497), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** C79 proposed

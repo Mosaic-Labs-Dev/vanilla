@@ -1,8 +1,8 @@
 # ADR-0103: Draft a text lesson and its worded check together
 
-- **Status:** Proposed (pending human review in [#418](https://github.com/Mosaic-Labs-Dev/vanilla/issues/418))
+- **Status:** Accepted ([#418](https://github.com/Mosaic-Labs-Dev/vanilla/issues/418), [#504](https://github.com/Mosaic-Labs-Dev/vanilla/issues/504), [#708](https://github.com/Mosaic-Labs-Dev/vanilla/issues/708), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None added. The check uses [A12](../parameters.md#a12).

@@ -1,8 +1,8 @@
 # ADR-0081: Cite the target passage for stated prerequisites
 
-- **Status:** proposed (pending human review)
+- **Status:** Accepted ([#232](https://github.com/Mosaic-Labs-Dev/vanilla/issues/232), [#661](https://github.com/Mosaic-Labs-Dev/vanilla/issues/661), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending [#232](https://github.com/Mosaic-Labs-Dev/vanilla/issues/232)
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** None

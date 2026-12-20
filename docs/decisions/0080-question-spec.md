@@ -1,8 +1,8 @@
 # ADR-0080: Share a versioned question specification
 
-- **Status:** Proposed (pending human review in [#224](https://github.com/Mosaic-Labs-Dev/vanilla/issues/224))
+- **Status:** Accepted ([#224](https://github.com/Mosaic-Labs-Dev/vanilla/issues/224), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A12](../parameters.md#a12)

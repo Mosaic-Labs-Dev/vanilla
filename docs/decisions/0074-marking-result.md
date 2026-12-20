@@ -1,8 +1,8 @@
 # ADR-0074: Validate marking results against the question rubric
 
-- **Status:** Proposed (pending human review in [#202](https://github.com/Mosaic-Labs-Dev/vanilla/issues/202))
+- **Status:** Accepted ([#202](https://github.com/Mosaic-Labs-Dev/vanilla/issues/202), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending review
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [A10](../parameters.md#a10)

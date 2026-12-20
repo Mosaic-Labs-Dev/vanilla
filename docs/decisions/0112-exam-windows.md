@@ -1,8 +1,8 @@
 # ADR-0112: Compare approximate dates without revealing the exam day
 
-- **Status:** Proposed (pending human review)
+- **Status:** Accepted ([#482](https://github.com/Mosaic-Labs-Dev/vanilla/issues/482), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C44](../parameters.md#c44), proposed [C78](../parameters.md#c78)

@@ -1,8 +1,8 @@
 # ADR-0137: Flag changes in matched simulator outcomes for review
 
-- **Status:** Proposed ([human review #651](https://github.com/Mosaic-Labs-Dev/vanilla/issues/651))
+- **Status:** Accepted ([#651](https://github.com/Mosaic-Labs-Dev/vanilla/issues/651), 2026-12-20)
 - **Date:** 2026-12-16
-- **Deciders:** Pending
+- **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
 - **Superseded by:** None
 - **Parameters:** [C95](../parameters.md#c95), [C96](../parameters.md#c96)
