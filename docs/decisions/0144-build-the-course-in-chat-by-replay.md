@@ -4,7 +4,7 @@
 - **Date:** 2026-12-17
 - **Deciders:** vishnu72-dev
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** [ADR-0161](0161-build-the-course-in-chat-in-one-go.md), for the chat path (steps 3 and 4)
 - **Parameters:** None
 
 ## Context

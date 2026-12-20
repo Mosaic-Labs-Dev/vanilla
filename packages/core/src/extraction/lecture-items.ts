@@ -121,7 +121,7 @@ export function checkLectureItems(
   extraction: LectureExtraction,
   topicIds: Set<string>,
 ): LectureItems {
-  const prefix = slugify(lecture.name.replace(/\.pdf$/i, ""));
+  const prefix = itemIdPrefix(lecture.name);
   const usedIds = new Set<string>();
   const sections: SectionResult[] = extraction.sections.map((s) => ({ ...s, itemIds: [] }));
   const items: Item[] = [];
@@ -237,6 +237,11 @@ export function normaliseQuoteText(text: string): string {
         "",
       )
   );
+}
+
+/** The start of every item ID from a lecture file: `<prefix>-<slug>`. */
+export function itemIdPrefix(fileName: string): string {
+  return slugify(fileName.replace(/\.pdf$/i, ""));
 }
 
 function slugify(text: string): string {
