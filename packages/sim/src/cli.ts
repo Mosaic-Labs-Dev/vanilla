@@ -19,6 +19,7 @@ import { batchingGrid, parseLatency, type Batching } from "./batching.js";
 import { parsePapers, parseReviewMap } from "./course.js";
 import { quitGrid, type QuitModel } from "./quitting.js";
 import { runCells, type Cell, type Row } from "./experiment.js";
+import { renderPrefetchReport, runPrefetchStudy, syntheticCourse } from "./prefetch.js";
 import { POLICIES, type Policy } from "./policies.js";
 import { renderReport } from "./report.js";
 import { parseMarkingError, type BreakRule } from "./simulate.js";
@@ -38,7 +39,12 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(renderReport(rows, TARGETS));
     return;
   }
-  if (command !== "run") throw new Error("Usage: sim run ... | sim report <files>");
+  if (command === "prefetch") {
+    await prefetchCommand(rest);
+    return;
+  }
+  if (command !== "run")
+    throw new Error("Usage: sim run ... | sim report <files> | sim prefetch ...");
 
   const { values } = parseArgs({
     args: rest,
@@ -175,6 +181,59 @@ async function main(argv: string[]): Promise<void> {
       if (done % 10 === 0) process.stderr.write(`${done}/${total}\n`);
     },
   );
+}
+
+/**
+ * `sim prefetch`: how often a question prepared during the previous answer
+ * would be thrown away (#145). Prints markdown. Use `--map` and `--papers`, or
+ * `--synthetic topics,items,papers` for a made-up course.
+ */
+async function prefetchCommand(args: string[]): Promise<void> {
+  const { values } = parseArgs({
+    args,
+    options: {
+      map: { type: "string" },
+      papers: { type: "string" },
+      synthetic: { type: "string" },
+      students: { type: "string", default: "8" },
+      days: { type: "string", default: "21" },
+      models: { type: "string", default: "all" },
+      worlds: { type: "string", default: "evidence,run-001" },
+      seeds: { type: "string", default: "1,2,3" },
+      policy: { type: "string", default: "full-v1" },
+    },
+  });
+  let course;
+  if (values.synthetic) {
+    const [topics, perTopic, papers] = values.synthetic.split(",").map(Number);
+    course = syntheticCourse(topics!, perTopic!, papers!);
+  } else if (values.map && values.papers) {
+    const map = parseReviewMap(readFileSync(values.map, "utf8"));
+    course = { ...map, papers: parsePapers(readFileSync(values.papers, "utf8"), map.items) };
+  } else {
+    throw new Error("prefetch needs --map and --papers, or --synthetic topics,items,papers");
+  }
+  const worlds = values.worlds.split(",");
+  for (const w of worlds) {
+    if (!(WORLDS as readonly string[]).includes(w)) throw new Error(`unknown world ${w}`);
+  }
+  if (!(POLICIES as readonly string[]).includes(values.policy)) {
+    throw new Error(`--policy must be one of ${POLICIES.join(", ")}`);
+  }
+  const models = (
+    values.models === "all" ? STUDENT_MODELS : values.models.split(",")
+  ) as StudentModel[];
+  const groups = runPrefetchStudy({
+    course,
+    tunables: await loadTunables(),
+    models,
+    worlds: worlds as World[],
+    seeds: values.seeds.split(",").map(Number),
+    days: values.days.split(",").map(Number),
+    students: Number(values.students),
+    policy: values.policy as Policy,
+  });
+  process.stdout.write(renderPrefetchReport(groups));
 }
 
 await main(process.argv.slice(2));
