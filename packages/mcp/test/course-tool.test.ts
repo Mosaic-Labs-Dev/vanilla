@@ -230,3 +230,67 @@ it("reviews guessed topics and timed-paper choices after a chat build (#539)", a
     structuredContent: { done: false },
   });
 });
+
+it("names files that cannot be used and builds without them when asked to skip them", async () => {
+  const fixture = geometryCourse();
+  const folder = mkdtempSync(join(tmpdir(), "vanilla-course-"));
+  for (const doc of fixture.documents) writeFileSync(join(folder, doc.name), doc.pages.join("\f"));
+  writeFileSync(join(folder, "Outline2.pdf"), "Faculty course outline\fLectures and assessment.");
+  writeFileSync(join(folder, "Marks.pdf"), "Mark scheme for the 2025 paper\fQ1 answers.");
+  const dataDir = mkdtempSync(join(tmpdir(), "vanilla-data-"));
+  const db = openDatabase(":memory:");
+  const deps = {
+    store: new JsonFileStore(dataDir),
+    tunables: await loadTunables(),
+    tutorLog: new TutorLog(db),
+    db,
+    dataDir,
+  };
+  const handler = createMcpHandler(() => createServer(deps));
+  const extra = (kind: string) =>
+    JSON.stringify({
+      kind,
+      title: "Extra",
+      description: "Extra file",
+      year: null,
+      number: null,
+      numberEnd: null,
+      confidence: 1,
+      reason: "Test file.",
+    });
+  const run = async (skip?: string[]) => {
+    let replies: { id: string; text: string }[] = [];
+    let result;
+    for (let round = 0; round < 100; round++) {
+      result = await call(handler, "build_course", { folder, replies, ...(skip ? { skip } : {}) });
+      if (!result.structuredContent) break;
+      replies = [];
+      for (const { id, request } of result.structuredContent.pending) {
+        const content = JSON.stringify(request.messages);
+        const text = content.includes("Outline2.pdf")
+          ? extra("syllabus")
+          : content.includes("Marks.pdf")
+            ? extra("mark-scheme")
+            : (await fixture.llm.complete(request)).text;
+        replies.push({ id, text });
+      }
+    }
+    return result.content[0].text as string;
+  };
+
+  const twoSyllabi = await run();
+  expect(twoSyllabi).toContain("Select only one syllabus");
+  expect(twoSyllabi).toContain("Outline.pdf");
+  expect(twoSyllabi).toContain("Outline2.pdf");
+  expect(twoSyllabi).toContain("`skip`");
+
+  const markScheme = await run(["Outline2.pdf"]);
+  expect(markScheme).toContain("Mark schemes and supervision sheets are not supported yet");
+  expect(markScheme).toContain("Marks.pdf");
+  expect(markScheme).toContain("`skip`");
+
+  const built = await run(["Outline2.pdf", "Marks.pdf", "Missing.pdf"]);
+  expect(built).toContain("Left out as asked: Outline2.pdf, Marks.pdf.");
+  expect(built).toContain("No file named Missing.pdf was found to skip.");
+  expect(built).toContain("is built");
+});

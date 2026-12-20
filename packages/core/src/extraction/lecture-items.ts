@@ -9,7 +9,7 @@
 
 import { z } from "zod";
 import { completeJson, type InvalidReply } from "../llm/json.js";
-import type { LlmClient } from "../llm/llm.js";
+import type { LlmClient, LlmRequest } from "../llm/llm.js";
 import type { Item } from "../map/types.js";
 import type { UploadedDocument } from "./document.js";
 import type { SyllabusTopic } from "./syllabus.js";
@@ -79,6 +79,14 @@ Reply with only a JSON object:
  "items": [{"slug": short-lowercase-hyphenated, "label": short name, "section": index into sections,
             "subtopic": the subtopic's name, "pages": [numbers], "sourceQuote": exact text from those pages,
             "exampleQuestion": string, "topicId": one of the topic ids given, or null}]}`;
+
+/** Whether a model request asks for the items of the named lecture. */
+export function isLectureItemsRequest(request: LlmRequest, fileName: string): boolean {
+  return (
+    request.system === LECTURE_ITEMS_SYSTEM &&
+    request.messages.some((m) => m.content.includes(`\n\nLecture file: ${fileName}\n\n`))
+  );
+}
 
 /** Extracts the items of one lecture and checks them. */
 export async function extractLectureItems(
