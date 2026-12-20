@@ -85,6 +85,24 @@ it("discovers and calls every local tool through the stdio entry point", async (
     examDate: date,
     topics: [{ topic: topic.label, attempts: 1 }],
   });
-  expect((await call("study_next")).data).toMatchObject({ done: false, topic: topic.label });
+  expect((await call("study_next")).data).toEqual({ panel: true, course: "geometry" });
+  // The panel's own tools: the imported answer ended placement, so this is a review question.
+  const question = (await call("panel_question")).data as { view: { question: string } };
+  expect(question).toMatchObject({ kind: "question", view: { placement: false } });
+  expect((await call("panel_explain")).data).toMatchObject({
+    view: { lesson: { passage: topic.sourceQuote, asked: true } },
+  });
+  const handoff = (await call("panel_answer", { question: question.view.question, answer: "lw" }))
+    .data as { markId: string; request: string };
+  expect(handoff.request).toContain(topic.sourceQuote);
+  const marked = { markId: handoff.markId, score: 1, markingConfidence: 1, feedback: "Right." };
+  expect((await call("mark_answer", marked)).text).toContain("Saved");
+  expect((await call("panel_mark", { markId: handoff.markId })).data).toMatchObject({
+    score: 1,
+    feedback: "Right.",
+    next: { kind: "question" },
+  });
+  expect((await call("panel_move_on")).data).toMatchObject({ kind: "question" });
+  expect((await call("panel_end_placement")).data).toMatchObject({ kind: "question" });
   expect([...called].sort()).toEqual(tools.map((tool) => tool.name).sort());
 });

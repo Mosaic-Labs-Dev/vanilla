@@ -85,8 +85,11 @@ it("builds a course from a folder in chat, then studies it", async () => {
       replies.push({ id, text: (await fixture.llm.complete(request)).text });
   }
   expect(result.content[0].text).toContain("is built");
-  const brief = await call(handler, "study_next", {});
-  expect(brief.structuredContent).toMatchObject({ done: false });
+  const opened = await call(handler, "study_next", {});
+  expect(opened.structuredContent).toMatchObject({ panel: true });
+  expect((await call(handler, "panel_question", {})).structuredContent).toMatchObject({
+    kind: "question",
+  });
   const again = await call(handler, "build_course", { folder });
   expect(again.content[0].text).toContain("already saved");
 
@@ -101,7 +104,7 @@ it("builds a course from a folder in chat, then studies it", async () => {
   expect(unnamed.isError).toBe(true);
   expect(unnamed.content[0].text).toContain("dev, paper-2");
   expect(await call(handler, "study_next", { course: "paper-2" })).toMatchObject({
-    structuredContent: { done: false },
+    structuredContent: { panel: true, course: "paper-2" },
   });
   await call(handler, "set_exam_date", { course: "paper-2", date: "2027-06-01" });
   const progress = async (course: string) =>
@@ -226,8 +229,8 @@ it("reviews guessed topics and timed-paper choices after a chat build (#539)", a
   ).toMatchObject({
     reservation: "practice",
   });
-  expect(await call(handler, "study_next", {})).toMatchObject({
-    structuredContent: { done: false },
+  expect(await call(handler, "panel_question", {})).toMatchObject({
+    structuredContent: { kind: "question" },
   });
 });
 

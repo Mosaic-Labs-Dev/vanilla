@@ -1,52 +1,35 @@
-// The study loop in chat (ADR-0143): one call per question. Claude writes the
-// question from the brief, the learner answers in the chat box, Claude marks
-// it, and the next call saves that mark (or a skip) and returns the next brief.
+// Studying in a chat host (ADR-0162): study_next opens the side panel, and the
+// panel runs the loop through app-only tools (panel-tools.ts). The chat model
+// handles setup only: the exam date, a course build's flagged files and output,
+// and problems. It sees no question, passage or answer before the learner answers.
 
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { DatabaseSync } from "node:sqlite";
-import {
-  openChatStudy,
-  PracticeConflict,
-  QuestionSpec,
-  type Store,
-  type Tunables,
-} from "@vanilla/core";
+import { openChatStudy, PracticeConflict, type Store, type Tunables } from "@vanilla/core";
 import { z } from "zod";
 import { chooseCourse, chooseText, courseName } from "./courses.js";
+import { registerPanelTools, saveMark } from "./panel-tools.js";
 
 const fraction = z.number().min(0).max(1);
 
 export const STUDY_INSTRUCTIONS =
-  "When the learner wants to revise or study their course, use study_next. " +
-  "It returns a brief: a topic and a passage from their materials. When the brief says lesson, teach the topic briefly first. Then write ONE short question that tests " +
-  "only that topic, show it, and keep the passage and your model answer to yourself. " +
-  "When they answer (typed, voice or photo), mark it against the passage, give one or two sentences of " +
-  "feedback, then call study_next with `previous` holding the question, their answer, your score and " +
-  "feedback. If they skip or ask for a different question, call study_next with `skipped: true`. " +
-  "Explaining, chatting and teach-me requests are fine between questions; the brief waits. " +
-  "If the learner mentions their exam date, save it with set_exam_date. Use study_progress when they ask how they are doing. " +
+  "Vanilla's study loop runs in its side panel, not in the chat. When the learner wants to revise, study, " +
+  "be quizzed or tested on their course, call study_next once: it opens the panel, which asks each question, " +
+  "takes the answer and shows the mark. Then stay silent about the study. Do not write questions, answers, " +
+  "hints, topics or course passages in the chat, do not quiz the learner yourself, and do not comment on " +
+  "their answers. The one exception: when the learner's message asks you to mark an answer from the Vanilla " +
+  "panel, follow the marking request in the context exactly and call mark_answer, then reply with one word. " +
+  "In the chat, only help with setup: offer once to save the exam date with set_exam_date (it is optional), " +
+  "go through a course build's flagged files and output with the learner, and report problems plainly. " +
+  "Use study_progress only when the learner asks how they are doing. " +
   "If the learner shares old marked work (supervision or past-paper answers), import it: call list_topics, " +
-  "match each question part to the one topic it tests, mark it against that topic's passage (keep the " +
-  "marker's score when one is written on the work), and call record_past_attempt once per part. " +
-  "A new course opens with a short placement check (briefs marked placement): ask without teaching, " +
-  "mark as usual, and if the learner wants to skip the check, call study_next with endPlacement: true. " +
-  "When a brief suggests stopping, pass the reason on to the learner in your own words, after your feedback; " +
-  "it's their choice. If they keep going, add carryOn: true to the next study_next call. " +
-  "Multiple-choice and numerical questions are marked in code: when you ask one, keep its question object " +
-  "to yourself (for multiple choice: options, correctOption and a misconceptions array labelling what a " +
-  "learner who picks each wrong option probably believes, null for the right one; for numerical: each rubric " +
-  "part's numerical rule) and, after the learner answers, send it in `previous.spec` with `selectedOption` " +
-  "for a choice. The reply then gives the mark code worked out; make your feedback agree with it. " +
+  "match each question part to the one topic it tests, and call record_past_attempt once per part. " +
   "A learner can keep one course per paper: list_courses names them, and every tool takes `course`.";
 
-export function registerStudyTool(
-  server: McpServer,
-  db: DatabaseSync,
-  store: Store,
-  tunables: Tunables,
-): void {
+/** Opens the chat study loop on a course, with stretch questions only when extras are on. */
+function studyOpener(db: DatabaseSync, store: Store, tunables: Tunables, extras: boolean) {
   // Opens the study loop on the chosen course, or says which courses to choose from.
-  async function open(course: string | undefined) {
+  return async function open(course: string | undefined) {
     const chosen = await chooseCourse(store, course);
     if ("choose" in chosen) return { ok: false as const, error: chooseText(chosen.choose) };
     const id = chosen.id;
@@ -55,10 +38,24 @@ export function registerStudyTool(
       tunables,
       () => store.load(id),
       async () => (await store.paperShares?.(id)) ?? [],
-      async () => (await store.stretchParts?.(id)) ?? [],
+      // Stretch questions are an extra (ADR-0162): off unless extras are on.
+      async () => (extras ? ((await store.stretchParts?.(id)) ?? []) : []),
     );
-    return { ok: true as const, study };
-  }
+    return { ok: true as const, study, course: id };
+  };
+}
+
+export function registerStudyTool(
+  server: McpServer,
+  db: DatabaseSync,
+  store: Store,
+  tunables: Tunables,
+  /** Who the panel's waiting answers belong to: the HTTP learner, or the local one. */
+  learner: string,
+  /** The optional extras (ADR-0162). Off by default. */
+  extras: boolean,
+): void {
+  const open = studyOpener(db, store, tunables, extras);
 
   server.registerTool(
     "list_courses",
@@ -84,102 +81,19 @@ export function registerStudyTool(
   server.registerTool(
     "study_next",
     {
-      title: "Next revision question",
+      title: "Open the study panel",
       description:
-        "Revise the learner's own course. Saves the mark for the last question (or that it was skipped), " +
-        "updates what Vanilla knows about the learner and returns the next topic to ask about, chosen for " +
-        "the most exam marks per minute. Call with no arguments to start or to see the waiting topic.",
-      inputSchema: z.object({
-        course: courseName,
-        previous: z
-          .object({
-            question: z.string().regex(/\S/).describe("The question exactly as you showed it"),
-            answer: z
-              .string()
-              .regex(/\S/)
-              .describe("The learner's answer as given; for a photo, what they wrote"),
-            score: fraction.describe("Share of the marks earned, 0 to 1"),
-            markingConfidence: fraction.describe("How sure you are of the mark, 0 to 1"),
-            feedback: z.string().describe("The feedback you gave, in one or two sentences"),
-            spec: QuestionSpec.optional().describe(
-              "For a multiple-choice or numerical question: its question object, sent only now, after the answer",
-            ),
-            responseTimeMs: z
-              .number()
-              .nonnegative()
-              .optional()
-              .describe(
-                "Only if a widget measured it: milliseconds from the question first shown to the answer sent. Never estimate it",
-              ),
-            selectedOption: z
-              .number()
-              .int()
-              .nonnegative()
-              .optional()
-              .describe(
-                "For multiple choice: the zero-based index of the option the learner picked",
-              ),
-          })
-          .optional()
-          .describe("Your mark for the learner's answer to the last question"),
-        skipped: z
-          .boolean()
-          .optional()
-          .describe("True if the learner skipped the last question without answering"),
-        explain: z
-          .boolean()
-          .optional()
-          .describe(
-            "True if the learner asked for an explanation of the last question's topic instead of answering. " +
-              "Teach it from the passage without giving the answer, then ask the same question again. " +
-              "If they then move on without answering, call study_next with skipped: true",
-          ),
-        endPlacement: z
-          .boolean()
-          .optional()
-          .describe(
-            "True if the learner wants to stop the opening placement check and start studying",
-          ),
-        carryOn: z
-          .boolean()
-          .optional()
-          .describe(
-            "True if the learner chose to keep going after the last suggestion to stop; it is not suggested again for the same reason",
-          ),
-      }),
+        "Open Vanilla's study panel on the learner's course. The panel asks each question, takes the answer " +
+        "and shows the mark, choosing topics for the most exam marks per minute. Call it once when the learner " +
+        "wants to study; afterwards say nothing about questions or answers in the chat.",
+      inputSchema: z.object({ course: courseName }),
     },
-    async ({ course, previous, skipped, explain, endPlacement, carryOn }) => {
+    async ({ course }) => {
       const opened = await open(course);
       if (!opened.ok) return opened.error;
-      const { study } = opened;
-      let brief;
-      try {
-        brief = await study.next(
-          previous
-            ? { marked: previous }
-            : explain
-              ? { explain: true }
-              : skipped
-                ? { skipped: true }
-                : endPlacement
-                  ? { endPlacement: true }
-                  : undefined,
-          new Date(),
-          carryOn ?? false,
-        );
-      } catch (error) {
-        if (!(error instanceof PracticeConflict)) throw error;
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text" as const,
-              text: "No question is waiting. Call study_next with no arguments to get the current topic.",
-            },
-          ],
-        };
-      }
-      if ("noCourse" in brief) {
+      // Nothing about the question goes in this result: the panel fetches it
+      // through app-only tools, so the conversation never holds it (ADR-0162).
+      if (!(await opened.study.topics())) {
         return {
           content: [
             {
@@ -189,75 +103,90 @@ export function registerStudyTool(
           ],
         };
       }
-      if (brief.done) {
-        return { content: [{ type: "text" as const, text: "Nothing is left to ask right now." }] };
-      }
       return {
         content: [
           {
             type: "text" as const,
             text:
-              (brief.codeMark
-                ? `Marked in code: ${Math.round(brief.codeMark.score * 100)}%. ${brief.codeMark.feedback}` +
-                  (brief.codeMark.misconception
-                    ? ` Likely misconception: ${brief.codeMark.misconception}.`
-                    : "") +
-                  " If your feedback said otherwise, correct it for the learner.\n\n"
-                : "") +
-              `Topic: ${brief.topic}${brief.subtopic ? ` (${brief.subtopic})` : ""}\n` +
-              `From ${brief.fileName}, p. ${brief.pages.join(", ")}:\n"${brief.sourceQuote}"\n\n` +
-              (brief.explanation
-                ? "The learner asked for an explanation: teach this topic from the passage in a few sentences, " +
-                  "without giving the answer to any question on it. Then ask the same question again. If they move on " +
-                  "without answering, call study_next with skipped: true."
-                : brief.placement
-                  ? "Placement check: the learner hasn't studied this topic in Vanilla yet. Do not teach it. " +
-                    "Ask one short question to see whether they already know it, and say it's a quick check."
-                  : brief.lesson
-                    ? "This topic is new to the learner. First teach it in a few sentences from the passage, " +
-                      "then ask one question on it."
-                    : "Write one question on this topic and show only the question.") +
-              (brief.stopSuggestion
-                ? `\n\nSuggest stopping: ${brief.stopSuggestion.message} ` +
-                  "Tell the learner this after your feedback; it's their choice. If they want to keep going, " +
-                  "ask the question above and call study_next with carryOn: true next time."
-                : ""),
+              "The study panel is open. The learner answers there. Do not write any question, answer, hint " +
+              "or course passage in the chat; reply in one short line at most.",
           },
         ],
-        structuredContent: brief,
+        structuredContent: { panel: true, course: opened.course },
       };
     },
   );
 
+  registerPanelTools(server, open, learner);
+
+  server.registerTool(
+    "mark_answer",
+    {
+      title: "Mark an answer from the study panel",
+      description:
+        "Send your mark for an answer the learner gave in the Vanilla study panel. Call it only when a " +
+        "Vanilla marking request asks you to, with its markId. The panel shows your feedback; do not repeat it.",
+      inputSchema: z.object({
+        markId: z.string().regex(/\S/).describe("The markId from the marking request"),
+        score: fraction.describe("Share of the marks earned, 0 to 1"),
+        markingConfidence: fraction.describe("How sure you are of the mark, 0 to 1"),
+        feedback: z.string().describe("One or two sentences of feedback addressed to the learner"),
+      }),
+    },
+    async (mark) => {
+      const saved = await saveMark(open, learner, mark);
+      return saved.ok
+        ? {
+            content: [
+              {
+                type: "text" as const,
+                text: "Saved. The panel shows the mark and feedback. Reply with one word, such as 'Marked.'",
+              },
+            ],
+          }
+        : { isError: true, content: [{ type: "text" as const, text: saved.error }] };
+    },
+  );
+
+  const examFields = {
+    course: courseName,
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/u)
+      .describe("The exam date as YYYY-MM-DD"),
+  };
+  // Several exams per course is an extra (ADR-0162).
+  const namedExam = {
+    name: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("The exam's name, when the course counts towards more than one exam"),
+    importance: z
+      .number()
+      .min(0)
+      .optional()
+      .describe("How much this exam counts relative to the others; needs a name"),
+  };
   server.registerTool(
     "set_exam_date",
     {
       title: "Set the exam date",
       description:
         "Save the date of the learner's exam for this course, so questions are chosen for marks on that day. " +
-        "If the course counts towards several exams (say two papers), call this once per exam with a name; " +
-        "importance says how much each counts, such as its share of the final grade. Calling again with the " +
-        "same name updates that exam.",
-      inputSchema: z.object({
-        course: courseName,
-        date: z
-          .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/u)
-          .describe("The exam date as YYYY-MM-DD"),
-        name: z
-          .string()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe("The exam's name, when the course counts towards more than one exam"),
-        importance: z
-          .number()
-          .min(0)
-          .optional()
-          .describe("How much this exam counts relative to the others; needs a name"),
-      }),
+        "It is optional: ask once during setup, and save it only if the learner gives one." +
+        (extras
+          ? " If the course counts towards several exams (say two papers), call this once per exam with a " +
+            "name; importance says how much each counts, such as its share of the final grade. Calling again " +
+            "with the same name updates that exam."
+          : ""),
+      inputSchema: extras ? z.object({ ...examFields, ...namedExam }) : z.object(examFields),
     },
-    async ({ course, date, name, importance }) => {
+    async (args: { course?: string; date: string; name?: string; importance?: number }) => {
+      const { course, date } = args;
+      const name = extras ? args.name : undefined;
+      const importance = extras ? args.importance : undefined;
       const opened = await open(course);
       if (!opened.ok) return opened.error;
       const { study } = opened;
@@ -283,8 +212,8 @@ export function registerStudyTool(
     {
       title: "Revision progress",
       description:
-        "Show how the learner stands on each topic of their course: attempts, whether it is learned, and " +
-        "the estimated chance of getting it right now. Weakest topics come first.",
+        "Show how the learner stands on each topic of their course: attempts and the estimated chance of " +
+        "getting it right now. Weakest topics come first. Use it only when the learner asks.",
       inputSchema: z.object({ course: courseName }),
     },
     async ({ course }) => {
@@ -294,16 +223,20 @@ export function registerStudyTool(
       const progress = await study.progress();
       if (!progress)
         return { content: [{ type: "text" as const, text: "No course is loaded yet." }] };
+      // Mastery labels are an extra (ADR-0162).
+      const topics = extras
+        ? progress.topics
+        : progress.topics.map(({ learned: _learned, ...rest }) => rest);
       const lines = progress.topics.map(
         (t) =>
-          `- ${t.topic}: ${Math.round(t.chanceNow * 100)}% now, ${t.attempts} attempt${t.attempts === 1 ? "" : "s"}${t.learned ? ", learned" : ""}`,
+          `- ${t.topic}: ${Math.round(t.chanceNow * 100)}% now, ${t.attempts} attempt${t.attempts === 1 ? "" : "s"}${extras && t.learned ? ", learned" : ""}`,
       );
       return {
         content: [
           {
             type: "text" as const,
             text:
-              (progress.exams.length > 1
+              (extras && progress.exams.length > 1
                 ? `Exams: ${progress.exams
                     .map(
                       (e) =>
@@ -315,7 +248,7 @@ export function registerStudyTool(
               lines.join("\n"),
           },
         ],
-        structuredContent: progress,
+        structuredContent: { ...progress, topics },
       };
     },
   );

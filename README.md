@@ -108,15 +108,16 @@ If `claude` isn't installed, the Claude Code option prints the `claude mcp add` 
 
 ### Study in Claude
 
-Once the server is added, ask Claude to build a course from a folder of your lecture notes, past papers and syllabus. Ask to be quizzed and Claude uses `study_next`; with no course yet it points you to `list_courses` and `build_course`. The main tools are:
+Once the server is added, ask Claude to build a course from a folder of your lecture notes, past papers and syllabus. Ask to be quizzed and Claude opens the study panel with `study_next`; with no course yet it points you to `list_courses` and `build_course`. You answer in the panel, not in the chat: it shows each question, takes your answer and shows the mark. Claude marks a written answer only after you have sent it, and otherwise stays out of the way ([ADR-0162](docs/decisions/0162-study-in-the-side-panel.md)). The main tools are:
 
 | Tool | What it does |
 | --- | --- |
 | `build_course` | Builds the course map from a local folder, using the chat's own model. Long builds can carry on in a new chat. |
 | `review_course` | Lists what to check after a build: guessed topics for exam parts, past papers to keep for timed conditions, and exam parts that look off syllabus. |
-| `study_next` | One call per question: marks the previous answer and gives the next question, with a lesson first for a new topic. |
+| `study_next` | Opens the study panel. The panel runs the questions, with a lesson first for a new topic. |
+| `mark_answer` | Claude's mark for an answer given in the panel, sent when the panel asks for it. |
 | `study_progress` | Shows progress per topic and the time to each exam. |
-| `set_exam_date` | Sets an exam date. A course can count towards several named exams. |
+| `set_exam_date` | Sets the exam date (optional). With `VANILLA_EXTRAS=1`, a course can count towards several named exams. |
 | `list_courses` | Lists the courses you've built. |
 | `get_learner_record` | Reads the notes and answers saved in earlier chats. |
 | `save_learner_note` | Saves one short note about what you've mastered or are missing. |

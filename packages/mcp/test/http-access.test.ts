@@ -203,24 +203,29 @@ describe("HTTP access", () => {
         })
       ).text;
     expect(await call(a.key, "list_courses")).not.toContain(b.learnerId);
-    expect(await call(a.key, "study_next", { course: b.learnerId })).not.toContain("Second topic");
+    expect(await call(a.key, "panel_question", { course: b.learnerId })).not.toContain(
+      "Second topic",
+    );
     const [first, second] = await Promise.all([
-      call(a.key, "study_next"),
-      call(b.key, "study_next"),
+      call(a.key, "panel_question"),
+      call(b.key, "panel_question"),
     ]);
     expect(first).toContain("First topic");
     expect(first).not.toContain("Second topic");
     expect(second).toContain("Second topic");
     expect(second).not.toContain("First topic");
     expect(await call(a.key, "set_exam_date", { date: "2027-06-01" })).toContain("2027-06-01");
-    await call(a.key, "study_next", {
-      previous: {
-        question: "Name?",
-        answer: "My answer",
-        score: 1,
-        markingConfidence: 1,
-        feedback: "Correct.",
-      },
+    const handoff = await call(a.key, "panel_answer", { question: "Name?", answer: "My answer" });
+    const markId = /"markId":"([^"]+)"/u.exec(handoff)![1]!;
+    // Another learner's key cannot mark it.
+    expect(
+      await call(b.key, "mark_answer", { markId, score: 1, markingConfidence: 1, feedback: "x" }),
+    ).toContain("No panel answer is waiting");
+    await call(a.key, "mark_answer", {
+      markId,
+      score: 1,
+      markingConfidence: 1,
+      feedback: "Correct.",
     });
     const progress = await call(a.key, "study_progress");
     expect(progress).toContain("2027-06-01");
