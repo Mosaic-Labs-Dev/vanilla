@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hostThemedTokenCss, inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
+import { inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
 
 const css = inlineTokenCss();
 const light = /:root\s*\{([^}]+)\}/.exec(css)![1]!;
-const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]+)\}/.exec(css)![1]!;
+const dark = /:root\[data-theme="dark"\]\s*\{([^}]+)\}/.exec(css)![1]!;
 
 // WCAG 2.2 relative luminance and contrast ratio (A23).
 function luminance(rgb: Buffer): number {
@@ -127,9 +127,6 @@ it("reserves translucent ink for the decorative frame, keeping control edges at 
   }
 });
 
-it("keys the same dark values to the host's theme for embedded views, light by default", () => {
-  const hosted = hostThemedTokenCss();
-  expect(hosted).not.toContain("prefers-color-scheme");
-  expect(/:root\s*\{([^}]+)\}/.exec(hosted)![1]).toBe(light);
-  expect(/:root\[data-theme="dark"\]\s*\{([^}]+)\}/.exec(hosted)![1]).toBe(dark);
+it("keys the dark values to the root's theme only, light by default", () => {
+  expect(css).not.toContain("prefers-color-scheme");
 });

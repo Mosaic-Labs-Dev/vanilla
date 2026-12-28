@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { FakeLlm, loadTunables, MemoryStore } from "@vanilla/core";
-import { inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
+import { inlineTokenCss, studyAssets, themeScript } from "@vanilla/ui/inline";
 import { createApp } from "../src/app.js";
 
 it("serves the local self-check and shared menu without touching learner data or a model", async () => {
@@ -26,7 +26,11 @@ it("serves the local self-check and shared menu without touching learner data or
   expect(body).toContain('class="study-answer" tabindex="-1" hidden');
   expect(body).toContain('class="study-next">Next</button>');
   expect(body).toContain("receipt.textContent");
-  expect(body).not.toMatch(/\.innerHTML|fetch\(|localStorage|sessionStorage|\/api\//);
+  // The shared theme script keeps one display setting; nothing else may use storage.
+  expect(body).toContain(themeScript());
+  expect(body.replace(themeScript(), "")).not.toMatch(
+    /\.innerHTML|fetch\(|localStorage|sessionStorage|\/api\//,
+  );
 
   const script = await app.request("/design/study.mjs");
   expect(script.status).toBe(200);

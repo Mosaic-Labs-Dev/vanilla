@@ -41,16 +41,15 @@
   --font-interface: var(--font-heading);
 }
 
-/* Reflect the sampled paper and inks at their endpoints (A29). */
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #0c0b09;
-    --grain: url("grain-dark.png");
-    --ink: #f4f3ee;
-    --ink-soft: #d2d2cf;
-    --ink-muted: #aeafad;
-  }
+/* Reflect the sampled paper and inks at their endpoints (A29). The host or the
+   learner's choice sets the attribute (ADR-0164). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0c0b09;
+  --grain: url("grain-dark.png");
+  --ink: #f4f3ee;
+  --ink-soft: #d2d2cf;
+  --ink-muted: #aeafad;
 }
 
 /* Static unless the user permits motion. The two helpers can share an element (A26). */

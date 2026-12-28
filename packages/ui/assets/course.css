@@ -118,14 +118,12 @@ body:has([data-course]) {
   filter: grayscale(1) contrast(1.5);
   mix-blend-mode: multiply;
 }
-@media (prefers-color-scheme: dark) {
-  [data-course] .opening {
-    mix-blend-mode: screen;
-  }
-  [data-course] img {
-    filter: grayscale(1) contrast(1.5) invert(1);
-    mix-blend-mode: screen;
-  }
+:root[data-theme="dark"] [data-course] .opening {
+  mix-blend-mode: screen;
+}
+:root[data-theme="dark"] [data-course] img {
+  filter: grayscale(1) contrast(1.5) invert(1);
+  mix-blend-mode: screen;
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-course] .opening {

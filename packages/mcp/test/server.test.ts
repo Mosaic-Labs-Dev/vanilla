@@ -13,7 +13,7 @@ import {
   TutorLog,
 } from "@vanilla/core";
 import { statusSummary } from "@vanilla/ui";
-import { hostThemedTokenCss, inlineTokenCss } from "@vanilla/ui/inline";
+import { inlineTokenCss } from "@vanilla/ui/inline";
 import { createServer, extrasFromEnv } from "../src/server.js";
 
 /** Sends one JSON-RPC request to the handler and returns its result. */
@@ -282,7 +282,7 @@ describe("study in the side panel (ADR-0162)", () => {
     const uri = "ui://vanilla/question.html";
     const { contents } = await call(handler, "resources/read", { uri });
     const html: string = contents[0].text;
-    expect(html).toContain(hostThemedTokenCss());
+    expect(html).toContain(inlineTokenCss());
     expect(html).not.toContain("prefers-color-scheme");
     expect(html).toContain("body { background: var(--paper);");
     expect(html).not.toContain("var(--paper) var(--grain)");

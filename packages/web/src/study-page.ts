@@ -1,7 +1,8 @@
 import { html, raw } from "hono/html";
 import { inlineTokenCss, studyAssets } from "@vanilla/ui/inline";
+import { themeScriptTag } from "./page-theme.js";
 
-/** Local self-check. Only the two packaged stylesheets enter the page as raw text. */
+/** Local self-check. Only the packaged stylesheets and theme script enter the page as raw text. */
 export function studyPage() {
   return html`<!doctype html>
     <html lang="en">
@@ -9,6 +10,7 @@ export function studyPage() {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Study · Vanilla</title>
+        ${themeScriptTag()}
         <style>
           body {
             margin: 0;

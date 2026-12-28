@@ -1,9 +1,15 @@
 import { html, raw } from "hono/html";
-import { inlineTokenCss } from "@vanilla/ui/inline";
+import { inlineTokenCss, themeScript } from "@vanilla/ui/inline";
 
-/** Only the packaged stylesheet is inserted as raw text. */
+/** Sets the learner's theme before the first paint. Belongs in the page head. */
+export function themeScriptTag() {
+  return raw(`<script>${themeScript()}</script>`);
+}
+
+/** Only the packaged stylesheet and theme script are inserted as raw text. */
 export function pageTheme() {
-  return html`<style>
+  return html`${themeScriptTag()}
+    <style>
       ${raw(inlineTokenCss())}
     </style>
     <style>
@@ -28,6 +34,12 @@ export function pageTheme() {
       }
       input::file-selector-button {
         font: inherit;
+      }
+      .vanilla-theme {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        margin-block: 0.5rem;
       }
       h1,
       h2,

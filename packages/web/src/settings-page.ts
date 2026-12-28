@@ -6,6 +6,7 @@
 
 import { html, raw } from "hono/html";
 import { settingsScreenCss, settingsScreenHtml, type SettingsView } from "@vanilla/ui";
+import { themeSwitchHtml } from "@vanilla/ui/inline";
 import { pageTheme } from "./page-theme.js";
 
 export interface SettingsPageOptions {
@@ -29,6 +30,8 @@ export function settingsPage(view: SettingsView, { afterFirstKey }: SettingsPage
       <body>
         <main>
           ${raw(settingsScreenHtml(view))}
+          <h3>Theme</h3>
+          ${raw(themeSwitchHtml())}
           <p>${view.keySaved ? html`<a href="/">Back to studying</a>` : ""}</p>
         </main>
         <script type="module">

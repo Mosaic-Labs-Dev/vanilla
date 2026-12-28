@@ -4,7 +4,7 @@
 - **Date:** 2026-12-16
 - **Deciders:** maintainer, 20 Dec 2026
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** [ADR-0164](0164-light-by-default-with-a-theme-choice.md) (proposed), for when dark paper is used
 - **Parameters:** [A29](../parameters.md#a29) proposed
 
 ## Context
