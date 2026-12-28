@@ -26,12 +26,17 @@ export function isIsoDate(value: unknown): value is string {
   );
 }
 
-/** Saves the answers for one learner and returns the lesson preference now in force. */
+/**
+ * Saves the answers for one learner and returns the lesson preference now in
+ * force. `record` names the course record that also keeps the exam date; it is
+ * the learner's ID unless the host keeps records under another name.
+ */
 export async function saveFirstOpen(
   store: Store,
   db: DatabaseSync,
   learnerId: string,
   answers: FirstOpenAnswers,
+  record = learnerId,
 ): Promise<LessonPreference> {
   if (answers.examDate !== undefined && !isIsoDate(answers.examDate))
     throw new Error("Expected the exam date as YYYY-MM-DD");
@@ -50,7 +55,7 @@ export async function saveFirstOpen(
   if (answers.examDate !== undefined) {
     preferences.setExamDate(learnerId, answers.examDate);
     // Also keep it on the learner record, once the course has made one.
-    const data = await store.load(learnerId);
+    const data = await store.load(record);
     if (data)
       await store.save({ ...data, learner: { ...data.learner, examDate: answers.examDate } });
   }
