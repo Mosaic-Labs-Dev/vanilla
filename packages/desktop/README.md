@@ -47,6 +47,7 @@ The study screens run the same shared loop as the other apps: the web app's prac
 
 - It is encrypted with Electron's `safeStorage`, whose encryption key is held by macOS Keychain, Windows DPAPI or, on Linux, GNOME libsecret or KWallet. Only the encrypted bytes are written, to `api-key.bin` in the app's data folder (owner-only, written atomically).
 - On Linux, `safeStorage` falls back to a hardcoded password (`basic_text`) when no secret service is running. That backend, an unknown one, or no encryption at all means **the key is not saved** and the student is told why.
+- Chromium tries the keyring only on desktops it recognises, so on Linux outside KDE the app asks for libsecret itself ([`src/password-store.ts`](src/password-store.ts)). A `--password-store` switch on the command line overrides it.
 - Before writing, the store checks that the encrypted bytes don't contain the key and decrypt back to it.
 - The key is never logged, never in an error message, never in SQLite, and never sent back to the renderer: `key-status` only says whether one is saved. `KeyStore.read()` is used only by the main process's own model calls (#127).
 
