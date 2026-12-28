@@ -14,13 +14,11 @@ export function designPage() {
           .dark {
             display: none;
           }
-          @media (prefers-color-scheme: dark) {
-            .light {
-              display: none;
-            }
-            .dark {
-              display: inline;
-            }
+          [data-theme="dark"] .light {
+            display: none;
+          }
+          [data-theme="dark"] .dark {
+            display: inline;
           }
           header,
           dl > div {

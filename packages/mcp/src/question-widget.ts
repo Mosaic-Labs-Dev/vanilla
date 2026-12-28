@@ -1,7 +1,7 @@
 import { registerAppResource, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { questionCss, stateHtml } from "@vanilla/ui";
-import { hostThemedTokenCss, mathsCss } from "@vanilla/ui/inline";
+import { inlineTokenCss, mathsCss } from "@vanilla/ui/inline";
 import { buildSync } from "esbuild";
 import { fileURLToPath } from "node:url";
 
@@ -24,7 +24,7 @@ function questionDocument() {
     conditions: entry.pathname.endsWith(".ts") ? ["development"] : [],
   }).outputFiles[0]!.text;
   html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
-    <style>${hostThemedTokenCss()}
+    <style>${inlineTokenCss()}
     ${mathsCss()}
     body { background: var(--paper); color: var(--ink); font-family: var(--font-interface) }
     ${questionCss}</style></head><body>

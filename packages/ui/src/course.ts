@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { mathsParts } from "./maths.js";
 import { lessonCss } from "./lesson.js";
+import { themeSwitchHtml } from "./inline.js";
 
 /** Static packaged resources. The host chooses artwork, audio delivery and data access.
  * The view and its controller have no dependency on Hono or the learner store. */
@@ -9,7 +10,7 @@ function asset(file: string) {
 }
 
 export const courseView = {
-  html: asset("course.html"),
+  html: asset("course.html").replace("<!-- theme switch -->", () => themeSwitchHtml()),
   css: asset("course.css") + "\n" + asset("maths.css") + "\n" + lessonCss,
   module: asset("course.mjs"),
   /** The upload's review step, shared by both apps (#121). */

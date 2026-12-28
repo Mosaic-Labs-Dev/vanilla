@@ -7,7 +7,7 @@ import {
   type StudentData,
 } from "@vanilla/core";
 import { statusSummary, type StatusCounts } from "@vanilla/ui";
-import { inlineTokenCss } from "@vanilla/ui/inline";
+import { inlineTokenCss, themeScript } from "@vanilla/ui/inline";
 import { createApp } from "../src/app.js";
 
 /** A synthetic student with distinct counts: 3 items, 2 links, 1 queued question. */
@@ -99,7 +99,10 @@ describe("web app", () => {
   it("previews both helpers on a native link without waiting for motion", async () => {
     const app = createApp({ store: new MemoryStore(), tunables: await loadTunables(), llm: null });
     const page = await app.request("/design");
-    const preview = (await page.text()).replace(inlineTokenCss(), "").replace(/\s+/g, " ");
+    const preview = (await page.text())
+      .replace(inlineTokenCss(), "")
+      .replace(`<script>${themeScript()}</script>`, "")
+      .replace(/\s+/g, " ");
     expect(preview).toContain(
       '<a href="/" class="vanilla-motion-ink vanilla-motion-rule">Vanilla</a>',
     );

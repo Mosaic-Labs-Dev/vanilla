@@ -6,7 +6,10 @@ function asset(name: string): Buffer {
 
 let cached: string | undefined;
 
-/** An opt-in Node entry point for hosts that need a self-contained stylesheet. */
+/**
+ * An opt-in Node entry point for hosts that need a self-contained stylesheet.
+ * Light by default; `data-theme="dark"` on the root element selects dark paper.
+ */
 export function inlineTokenCss(): string {
   if (cached) return cached;
 
@@ -22,18 +25,12 @@ export function inlineTokenCss(): string {
   return cached;
 }
 
-/**
- * The self-contained stylesheet for an embedded view whose host sets the
- * theme (MCP Apps: `data-theme` on the root element). The dark values apply
- * under `[data-theme="dark"]` instead of the system preference, so the view
- * follows the host, and everything else stays light.
- */
-export function hostThemedTokenCss(): string {
-  const css = inlineTokenCss();
-  const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]+)\}\s*\}/;
-  const match = dark.exec(css);
-  if (!match) throw new Error("tokens.css has no dark block");
-  return css.replace(dark, `:root[data-theme="dark"] {${match[1]}}`);
+/** The theme choice (ADR-0164): a classic script for the page head, and its switch. */
+export function themeScript(): string {
+  return asset("theme.js").toString();
+}
+export function themeSwitchHtml(): string {
+  return asset("theme-switch.html").toString();
 }
 
 /** Styles for maths rendered by `renderMaths`. */

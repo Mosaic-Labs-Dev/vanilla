@@ -120,7 +120,7 @@ scrolling and visible source fallbacks. See [proposed ADR-0104](../../docs/decis
 ## Light theme
 
 The shared stylesheet starts with light paper. The [dark theme](#dark-theme)
-uses the same property names and responds to the system preference.
+uses the same property names and applies when the root element has `data-theme="dark"`.
 
 Run `npm run dev:web` and visit [the token preview](http://localhost:3000/design).
 The [stylesheet](assets/tokens.css) defines seven custom properties. Import
@@ -205,15 +205,20 @@ to compile the package and `npm test -- packages/ui/test` to test it.
 
 ## Dark theme
 
-When [`prefers-color-scheme: dark`](https://www.w3.org/TR/mediaqueries-5/#prefers-color-scheme)
-matches, the shared stylesheet changes the paper, grain and three inks.
+When the root element has `data-theme="dark"`, the shared stylesheet changes the paper, grain and three inks.
 The [`color-scheme` property](https://www.w3.org/TR/css-color-adjust-1/#color-scheme-prop)
 lets native controls follow the page. The [dark palette](assets/README.md#dark-paper)
 reuses the light samples. The fonts and motion preferences stay the same.
-See [proposed ADR-0130](../../docs/decisions/0130-dark-theme.md).
+See [ADR-0130](../../docs/decisions/0130-dark-theme.md).
 
-To check both schemes, change the browser's emulated colour preference on
-`/design`. The heading label and both paper samples should switch without a
+An MCP Apps host sets the attribute. The web and desktop pages set it with
+`themeScript()`, a classic script for the page head, and offer Light, Dark and
+System with `themeSwitchHtml()`. Both come from `@vanilla/ui/inline`. The choice
+starts at light and is kept in the page's local storage. See
+[proposed ADR-0164](../../docs/decisions/0164-light-by-default-with-a-theme-choice.md).
+
+To check both schemes, choose a theme in the course menu, then open
+`/design` in another tab and change it again. The heading label and both paper samples should switch without a
 reload. On `/`, inspect status, open the diagnostics and check the upload
 form when available. Check that file inputs, disabled buttons and review
 fields remain legible. Use the [offline maths check](#maths) for MathML and
