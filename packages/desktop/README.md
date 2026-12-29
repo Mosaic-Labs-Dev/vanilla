@@ -39,7 +39,7 @@ The study screens run the same shared loop as the other apps: the web app's prac
 - **Offline except the provider.** Every request with the key goes through a fetch that reaches only the chosen provider's host (`api.anthropic.com` or `api.openai.com`) over https. A test runs a study session with every other host blocked. The one-off embedding model download (ADR-0073) and the web searches during extraction (ADR-0023, ADR-0028) are not part of this loop.
 - **No key, no study screens.** Without a key the app opens on Settings and the core process runs without LLM features. Saving or removing the key restarts the core process with the study screens on or off. The first saved key leads on to the first-open screen (exam date and lesson richness, #122), then the course. The app menu has Study, Exam date and lessons, and Settings.
 - **Questions are written on demand.** How far ahead to write them is [C119](../../docs/parameters.md#c119), TBD ([#464](https://github.com/Mosaic-Labs-Dev/vanilla/issues/464)).
-- The web app answers its course APIs only for loopback requests from its own page. The core process maps a `vanilla://app` page's request to that form ([`asLocalRequest`](src/core-service.ts)); a request with any other origin is passed on unchanged and refused.
+- The web app answers its course APIs only for loopback requests from its own page. The core process maps a `vanilla://app` page's request to that form ([`asLocalRequest`](src/core-service.ts)); a request with any other origin is passed on unchanged and refused. Electron 45 sends no `Origin` header to the app's own scheme, so a request without one counts as the app's.
 
 ## The API key (#186)
 

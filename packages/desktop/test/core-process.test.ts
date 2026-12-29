@@ -49,6 +49,17 @@ describe("asLocalRequest", () => {
     expect(await local.text()).toBe("{}");
   });
 
+  it("counts a request without an Origin header as the app's, as Electron sends it", () => {
+    const local = asLocalRequest(
+      new Request("vanilla://app/api/course/example", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    expect(local.headers.get("origin")).toBe("http://localhost");
+  });
+
   it("leaves any other origin as it is, so the web app refuses it", () => {
     const local = asLocalRequest(
       new Request("vanilla://app/api/course/practice", {
