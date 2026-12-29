@@ -41,8 +41,9 @@ const origin = "http://localhost";
 async function setup(llm: LlmClient | null, resumable = false) {
   const dir = await mkdtemp(join(tmpdir(), "vanilla-web-upload-"));
   const store = new JsonFileStore(dir);
+  const writers: Record<string, ReturnType<typeof initialCourse>> = {};
   const upload = {
-    writer: initialCourse(dir, "dev"),
+    writer: (course: string) => (writers[course] ??= initialCourse(dir, course)),
     reviewDir: dir,
     embedder: null,
     ...(resumable ? { checkpoints: localUpload(dir).checkpoints! } : {}),
@@ -56,7 +57,7 @@ async function setup(llm: LlmClient | null, resumable = false) {
       headers: { Origin: origin, "Content-Type": "application/json" },
       body: JSON.stringify(answer),
     });
-  return { dir, app, submit, review, writer: upload.writer };
+  return { dir, app, submit, review, writer: upload.writer("dev") };
 }
 
 function uploadData() {
@@ -623,7 +624,7 @@ it("runs without checkpoints when the database can't be used, and tries again ne
 it("copies the saved course into the local database under its name (ADR-0154)", async () => {
   const dir = await mkdtemp(join(tmpdir(), "vanilla-web-copy-"));
   const { llm, documents } = geometryCourse();
-  const { writer } = localUpload(dir);
+  const writer = localUpload(dir).writer("dev");
   await extractMap(llm, documents, emptyMap(), { save: writer.save });
   const db = openDatabase(localDatabasePath(dir));
   try {

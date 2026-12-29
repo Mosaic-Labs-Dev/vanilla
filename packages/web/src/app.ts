@@ -3,11 +3,18 @@ import type { DatabaseSync } from "node:sqlite";
 import { mountPractice } from "./practice.js";
 import { coursePage, mountCourseAssets } from "./course-page.js";
 import { mountFirstOpen } from "./first-open.js";
-import { mountCourseReview, mountProgress } from "./course.js";
+import { mountCourseReview, mountProgress, SAVED_NAME } from "./course.js";
+import { coursesPage, savedCourses } from "./courses-page.js";
 
 import { mountUpload, type Upload } from "./upload.js";
-import { Hono } from "hono";
-import { loadOrCreate, type LlmClient, type Store, type Tunables } from "@vanilla/core";
+import { Hono, type Context } from "hono";
+import {
+  DEFAULT_COURSE,
+  loadOrCreate,
+  type LlmClient,
+  type Store,
+  type Tunables,
+} from "@vanilla/core";
 import { studyAssets } from "@vanilla/ui/inline";
 import { studyPage } from "./study-page.js";
 import { designPage } from "./design-page.js";
@@ -46,30 +53,62 @@ export function createApp({ store, tunables, llm, upload, practiceDb }: Deps): H
   app.get("/status", async (c) => {
     c.header("Cache-Control", "no-store");
     try {
-      return c.html(statusPage(health, await studentStatus("dev")));
+      const course = c.req.query("course") ?? DEFAULT_COURSE;
+      return c.html(statusPage(health, await studentStatus(course)));
     } catch {
       return c.text("Cannot read the saved course. Check local storage before retrying.", 500);
     }
   });
-  app.get("/", async (c) => {
+  const page = (state: Parameters<typeof coursePage>[0], course: string | null) =>
+    coursePage(state, Boolean(llm && practiceDb), Boolean(practiceDb), course);
+  function privatePage(c: Context) {
     c.header("Cache-Control", "no-store");
     c.header("Content-Security-Policy", "frame-ancestors 'none'");
+  }
+  async function openCourse(c: Context, name: string) {
+    const current = await store.load(name);
+    if (!current) return null;
+    if (current.learner.studentId !== name) return c.html(page("unavailable", name), 409);
+    return c.html(page("saved", name));
+  }
+
+  // One saved course opens straight away; several are listed (ADR-0163).
+  app.get("/", async (c) => {
+    privatePage(c);
     try {
-      const current = await store.load("dev");
-      if (!current && !upload) return c.html(statusPage(health, await studentStatus("dev")));
-      if (current && current.learner.studentId !== "dev")
-        return c.html(coursePage("unavailable"), 409);
-      return c.html(
-        coursePage(
-          current ? "saved" : llm ? "new" : "offline",
-          Boolean(llm && practiceDb),
-          Boolean(practiceDb),
-        ),
-      );
+      const names = (await store.list?.()) ?? [];
+      if (names.length > 1) return c.html(coursesPage(await savedCourses(store)));
+      const opened = await openCourse(c, names[0] ?? DEFAULT_COURSE);
+      if (opened) return opened;
+      if (!upload) return c.html(statusPage(health, await studentStatus(DEFAULT_COURSE)));
+      return c.html(page(llm ? "new" : "offline", DEFAULT_COURSE));
     } catch {
-      return c.html(coursePage("unavailable"), 500);
+      return c.html(page("unavailable", DEFAULT_COURSE), 500);
     }
   });
+  app.get("/courses", async (c) => {
+    privatePage(c);
+    try {
+      return c.html(coursesPage(await savedCourses(store)));
+    } catch {
+      return c.text("Cannot read the saved courses. Check local storage before retrying.", 500);
+    }
+  });
+  app.get("/courses/:name", async (c) => {
+    privatePage(c);
+    const name = c.req.param("name");
+    if (!SAVED_NAME.test(name)) return c.html(coursesPage(await savedCourses(store)), 404);
+    try {
+      return (await openCourse(c, name)) ?? c.html(coursesPage(await savedCourses(store)), 404);
+    } catch {
+      return c.html(page("unavailable", name), 500);
+    }
+  });
+  if (upload)
+    app.get("/new-course", (c) => {
+      privatePage(c);
+      return c.html(page(llm ? "new" : "offline", null));
+    });
   mountCourseAssets(app);
   app.get("/api/health", (c) => c.json(health));
   app.get("/api/students/:id/status", async (c) => c.json(await studentStatus(c.req.param("id"))));

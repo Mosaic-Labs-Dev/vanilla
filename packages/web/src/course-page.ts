@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { Hono } from "hono";
 import { html, raw } from "hono/html";
+import { DEFAULT_COURSE } from "@vanilla/core";
 import { courseView } from "@vanilla/ui/course";
 import { uploadPanel } from "./upload-panel.js";
 import { pageTheme } from "./page-theme.js";
@@ -30,6 +31,8 @@ export function coursePage(
   state: "new" | "saved" | "offline" | "unavailable",
   practice = false,
   progress = false,
+  /** The course the page is open on, or null on the upload page of a further course. */
+  course: string | null = DEFAULT_COURSE,
 ) {
   return html`<!doctype html>
     <html lang="en">
@@ -43,21 +46,29 @@ export function coursePage(
         </style>
       </head>
       <body>
-        <main data-course=${state}>
-          ${raw(courseView.html)} ${state === "new" ? uploadPanel() : ""}
+        <main data-course=${state} data-name=${course ?? ""}>
+          ${raw(courseView.html)} ${state === "new" ? uploadPanel(course === null) : ""}
           <p id="loading" class="sheet quiet" role="status">
-            Opening Vanilla… <a href="/">Retry</a>
+            Opening Vanilla… <a href="">Retry</a>
             <noscript>Enable JavaScript to study.</noscript>
           </p>
         </main>
         <script type="module">
           import { mountCourse } from "/course.mjs";
+          const { course: state, name } = document.querySelector("[data-course]").dataset;
           let snapshot;
+          if (state === "saved") {
+            document.getElementById("all-courses").hidden = false;
+            document.getElementById("restart").href = location.pathname;
+            document.getElementById("status-link").href =
+              "/status?course=" + encodeURIComponent(name);
+          }
           async function post(action, data) {
             const response = await fetch("/api/course/" + action, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
+                ...(name ? { "X-Vanilla-Course-Name": name } : {}),
                 ...(snapshot ? { "X-Vanilla-Course": snapshot } : {}),
               },
               body: JSON.stringify(data),
