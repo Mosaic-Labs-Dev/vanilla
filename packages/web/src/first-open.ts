@@ -12,7 +12,7 @@ import {
   type Store,
 } from "@vanilla/core";
 import { firstOpenScreenCss, firstOpenScreenHtml } from "@vanilla/ui";
-import { pageTheme } from "./page-theme.js";
+import { pageKeys, pageTheme } from "./page-theme.js";
 
 const LEARNER = "dev";
 
@@ -66,7 +66,7 @@ export function firstOpenPage(view: Parameters<typeof firstOpenScreenHtml>[0]) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Set up · Vanilla</title>
-        ${pageTheme()}
+        ${pageTheme()} ${pageKeys()}
         <style>
           ${raw(firstOpenScreenCss)}
         </style>
@@ -88,6 +88,12 @@ export function firstOpenPage(view: Parameters<typeof firstOpenScreenHtml>[0]) {
             }
             location.assign("/");
           }
+          // Enter in the date or a choice is Continue, as in any form.
+          root.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" || event.repeat || !event.target.matches("input")) return;
+            event.preventDefault();
+            root.querySelector('[data-action="continue"]').click();
+          });
           root.addEventListener("click", (event) => {
             const action = event.target.closest("[data-action]")?.dataset.action;
             if (action === "skip") return save({});

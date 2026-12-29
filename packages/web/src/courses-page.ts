@@ -2,7 +2,7 @@
 
 import type { Store } from "@vanilla/core";
 import { html } from "hono/html";
-import { pageTheme } from "./page-theme.js";
+import { pageKeys, pageTheme } from "./page-theme.js";
 
 export interface SavedCourse {
   name: string;
@@ -28,7 +28,7 @@ export function coursesPage(courses: SavedCourse[]) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Courses · Vanilla</title>
-        ${pageTheme()}
+        ${pageTheme()} ${pageKeys()}
         <style>
           a {
             color: var(--ink);
@@ -40,7 +40,7 @@ export function coursesPage(courses: SavedCourse[]) {
           <h1>Courses</h1>
           ${
             courses.length
-              ? html`<ul>
+              ? html`<ul data-key-list>
                   ${courses.map(
                     ({ name, topics }) =>
                       html`<li>
@@ -55,7 +55,8 @@ export function coursesPage(courses: SavedCourse[]) {
                 </ul>`
               : html`<p>No course is saved yet.</p>`
           }
-          <p><a href="/new-course">Add a course</a></p>
+          <p><a href="/new-course" data-key="n">Add a course</a></p>
+          <p><button type="button" data-key-help>Keyboard shortcuts</button></p>
         </main>
       </body>
     </html>`;

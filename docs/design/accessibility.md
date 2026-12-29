@@ -17,7 +17,7 @@ Add each new shared screen to one of these tests when it lands. Automated rules 
 
 Run these by hand for each new or changed screen, in both the standalone app and the MCP app widget.
 
-- **Keyboard only.** Every control can be reached and used with Tab, Shift+Tab, Enter, Space and the arrow keys. Nothing traps focus, and the order follows the reading order (2.1.1, 2.1.2, 2.4.3).
+- **Keyboard only.** Every control can be reached and used with Tab, Shift+Tab, Enter, Space and the arrow keys. Shortcuts ([ADR-0165](../decisions/0165-keyboard-shortcuts.md)) are declared with `data-key` in the markup and listed by Alt+K. Nothing traps focus, and the order follows the reading order (2.1.1, 2.1.2, 2.4.3).
 - **Focus visible.** The focused control always shows a visible indicator that isn't hidden behind other content (2.4.7, 2.4.11).
 - **Screen reader.** With NVDA on Windows or VoiceOver on macOS, the question, answer field, feedback and any maths are read in a sensible order with clear names. A change after an answer (marked, feedback shown) is announced (1.3.1, 4.1.2, 4.1.3).
 - **Maths.** Maths in MathML is read by the screen reader. Any fallback text says the same thing (1.1.1).

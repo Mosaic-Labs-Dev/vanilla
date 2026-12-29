@@ -4,7 +4,7 @@ import { html, raw } from "hono/html";
 import { DEFAULT_COURSE } from "@vanilla/core";
 import { courseView } from "@vanilla/ui/course";
 import { uploadPanel } from "./upload-panel.js";
-import { pageTheme } from "./page-theme.js";
+import { pageKeys, pageTheme } from "./page-theme.js";
 
 export function mountCourseAssets(app: Hono) {
   app.get("/course.mjs", (c) =>
@@ -43,7 +43,7 @@ export function coursePage(
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Vanilla</title>
-        ${pageTheme()}
+        ${pageTheme()} ${pageKeys()}
         <style>
           ${raw(courseView.css)}
         </style>
@@ -61,8 +61,9 @@ export function coursePage(
           import { loopingAudio } from "/loop.mjs";
           const { course: state, name } = document.querySelector("[data-course]").dataset;
           let snapshot;
+          document.getElementById("all-courses").hidden =
+            state !== "saved" && location.pathname !== "/new-course";
           if (state === "saved") {
-            document.getElementById("all-courses").hidden = false;
             document.getElementById("restart").href = location.pathname;
             document.getElementById("status-link").href =
               "/status?course=" + encodeURIComponent(name);

@@ -1,10 +1,14 @@
-<div id="welcome" class="opening" hidden>
+<div id="welcome" class="opening" data-key-enter hidden>
   <img alt="Vanilla" width="408" height="408" />
   <h1>hi.</h1>
 </div>
 
-<details id="settings" hidden>
-  <summary aria-label="Vanilla settings and feedback">
+<details id="settings" data-key-menu hidden>
+  <summary
+    aria-label="Vanilla settings and feedback"
+    data-key="m"
+    data-key-label="Open or close the menu"
+  >
     <img alt="Vanilla" width="408" height="408" />
   </summary>
   <div class="preferences">
@@ -17,20 +21,37 @@
       ></textarea>
     </div>
     <!-- theme switch -->
-    <button id="practice" type="button" hidden>Marked practice</button>
+    <button
+      id="practice"
+      type="button"
+      data-key="p"
+      data-key-label="Switch between marked practice and self-check"
+      hidden
+    >
+      Marked practice
+    </button>
+    <button id="keys-help" type="button" data-key-help>Keyboard shortcuts</button>
     <form id="progress" hidden>
       <label>Exam date <input id="exam-date" type="date" required /></label>
       <button id="save-date" type="submit">Save</button>
       <p id="progress-status" role="status"></p>
       <ul id="topics" aria-label="Estimated chance of answering correctly now"></ul>
     </form>
-    <a class="quiet" id="all-courses" href="/courses" hidden>All courses</a>
+    <a class="quiet" id="all-courses" href="/courses" data-key="c" hidden>All courses</a>
     <a class="quiet" id="status-link" href="/status" target="_blank" rel="noopener"
       >Server status</a
     >
   </div>
 </details>
-<button type="button" id="sound" role="switch" aria-label="Sound" aria-checked="false">
+<button
+  type="button"
+  id="sound"
+  role="switch"
+  aria-label="Sound"
+  aria-checked="false"
+  data-key="u"
+  data-key-label="Turn the sound on or off"
+>
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M2 10v4m5-9v14m5-17v20m5-16v12m5-8v4" />
     <path class="mute" d="M2 2l20 20" />
@@ -42,6 +63,7 @@
   <div class="entry">
     <textarea
       id="intro"
+      data-key-enter
       rows="1"
       enterkeyhint="next"
       aria-description="Optional. Stays on this page only."
@@ -60,6 +82,9 @@
   <div class="entry" id="response">
     <textarea
       id="answer"
+      data-key="a"
+      data-key-label="Go to your answer"
+      data-key-enter
       rows="1"
       aria-labelledby="question"
       aria-describedby="message"
@@ -78,9 +103,18 @@
     </figure>
   </div>
   <p class="quiet" id="message" role="status"></p>
-  <button type="button" class="next" id="next">Next</button>
-  <button type="button" class="next" id="skip-placement" hidden>Skip the check</button>
-  <button type="button" class="next" id="explain" hidden>Explain</button>
-  <a id="restart" class="next" href="/" hidden>Reopen course</a>
+  <button type="button" class="next" id="next" data-key-enter>Next</button>
+  <button type="button" class="next" id="skip-placement" data-key="s" hidden>Skip the check</button>
+  <button
+    type="button"
+    class="next"
+    id="explain"
+    data-key="e"
+    data-key-label="Explain the question, then move on"
+    hidden
+  >
+    Explain
+  </button>
+  <a id="restart" class="next" href="/" data-key="r" hidden>Reopen course</a>
 </section>
 <div class="quiet" id="notice" role="status"></div>

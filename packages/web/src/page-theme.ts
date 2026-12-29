@@ -1,9 +1,17 @@
 import { html, raw } from "hono/html";
-import { inlineTokenCss, themeScript } from "@vanilla/ui/inline";
+import { inlineTokenCss, keysCss, keysScript, themeScript } from "@vanilla/ui/inline";
 
 /** Sets the learner's theme before the first paint. Belongs in the page head. */
 export function themeScriptTag() {
   return raw(`<script>${themeScript()}</script>`);
+}
+
+/** Keyboard shortcuts, declared by the page's own markup (ADR-0165). Belongs in the page head. */
+export function pageKeys() {
+  return html`<style>
+      ${raw(keysCss())}
+    </style>
+    ${raw(`<script>${keysScript()}</script>`)}`;
 }
 
 /** Only the packaged stylesheet and theme script are inserted as raw text. */
