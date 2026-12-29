@@ -31,6 +31,7 @@ import { menuTemplate } from "./menu.js";
 import { MainLlm, questionsAhead } from "./model-loop.js";
 import { ModelSettings, modelSettingsFile } from "./model-settings.js";
 import {
+  APP_COURSES,
   APP_FIRST_OPEN,
   APP_HOME,
   APP_SCHEME,
@@ -150,6 +151,7 @@ async function start(): Promise<void> {
     Menu.buildFromTemplate(
       menuTemplate(process.platform, {
         study: () => show(APP_HOME),
+        courses: () => show(APP_COURSES),
         settings: () => show(APP_SETTINGS),
         firstOpen: () => show(APP_FIRST_OPEN),
       }) as Parameters<typeof Menu.buildFromTemplate>[0],

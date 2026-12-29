@@ -441,3 +441,8 @@ body:has([data-course]) {
 [data-course] .photo-status[hidden] {
   display: none;
 }
+[data-course] #keys-help {
+  min-height: 2.75rem;
+  margin-right: 1rem;
+  text-decoration: underline;
+}

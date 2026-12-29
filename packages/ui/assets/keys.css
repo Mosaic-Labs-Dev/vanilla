@@ -1,0 +1,28 @@
+/* The list of keyboard shortcuts (ADR-0165). */
+.vanilla-keys {
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: normal;
+  box-sizing: border-box;
+  padding: 1.5rem;
+  border: 1px solid var(--ink-muted);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-interface);
+}
+.vanilla-keys h2 {
+  margin: 0 0 1rem;
+}
+.vanilla-keys dl {
+  margin: 0 0 1.5rem;
+}
+.vanilla-keys dl div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  padding-block: 0.25rem;
+}
+.vanilla-keys dd {
+  margin: 0;
+}

@@ -213,3 +213,10 @@ it("saves an uploaded course under the chosen name", async () => {
   expect(saved?.map.items.length).toBeGreaterThan(0);
   expect(saved?.learner).toEqual(emptyStudentData("geometry").learner);
 });
+
+it("gives the course list and Add a course their keys", async () => {
+  const { app } = await setup(["algorithms", "databases"]);
+  const page = await (await app.request("/courses")).text();
+  expect(page).toContain("data-key-list");
+  expect(page).toMatch(/href="\/new-course" data-key="n"/u);
+});

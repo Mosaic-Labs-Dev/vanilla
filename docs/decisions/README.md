@@ -110,6 +110,7 @@ Read these in order to see how the design got to where it is.
 | [0162](0162-study-in-the-side-panel.md) | Study in the MCP Apps side panel, and keep the chat for setup | Proposed |
 | [0163](0163-several-courses-in-the-web-app.md) | Choose between several courses in the web app | Proposed |
 | [0164](0164-light-by-default-with-a-theme-choice.md) | Light paper by default, with a theme choice | Proposed |
+| [0165](0165-keyboard-shortcuts.md) | Keyboard shortcuts in the web and desktop apps | Proposed |
 | [0166](0166-course-music-and-its-switch.md) | Loop the course music seamlessly and show its switch on opening | Proposed |
 | [0136](0136-simulated-item-skips.md) | Separate a simulated pass from a wrong answer | Accepted |
 | [0137](0137-selector-controls.md) | Flag changes in matched simulator outcomes for review | Accepted |

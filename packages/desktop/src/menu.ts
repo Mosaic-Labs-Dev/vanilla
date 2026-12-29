@@ -13,14 +13,16 @@ export interface MenuItem {
 
 export interface MenuPages {
   study(): void;
+  courses(): void;
   settings(): void;
   firstOpen(): void;
 }
 
 export function menuTemplate(platform: NodeJS.Platform, open: MenuPages): MenuItem[] {
   const pages: MenuItem[] = [
-    { label: "Study", click: () => open.study() },
-    { label: "Exam date and lessons…", click: () => open.firstOpen() },
+    { label: "Study", accelerator: "CmdOrCtrl+1", click: () => open.study() },
+    { label: "Courses", accelerator: "CmdOrCtrl+2", click: () => open.courses() },
+    { label: "Exam date and lessons…", accelerator: "CmdOrCtrl+3", click: () => open.firstOpen() },
     { label: "Settings…", accelerator: "CmdOrCtrl+,", click: () => open.settings() },
   ];
   return [

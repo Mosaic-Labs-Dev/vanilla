@@ -59,7 +59,7 @@ describe("the window's pages", () => {
   });
 
   it("offers settings, the first-open screen and studying in the menu", () => {
-    const open = { study: vi.fn(), settings: vi.fn(), firstOpen: vi.fn() };
+    const open = { study: vi.fn(), courses: vi.fn(), settings: vi.fn(), firstOpen: vi.fn() };
     const template = menuTemplate("linux", open);
     const items = template.flatMap((m) => m.submenu ?? []);
     items.find((i) => i.label === "Settings…")!.click!();
@@ -67,7 +67,11 @@ describe("the window's pages", () => {
     items.find((i) => i.label === "Study")!.click!();
     expect(open.settings).toHaveBeenCalledOnce();
     expect(open.firstOpen).toHaveBeenCalledOnce();
+    items.find((i) => i.label === "Courses")!.click!();
     expect(open.study).toHaveBeenCalledOnce();
+    expect(open.courses).toHaveBeenCalledOnce();
+    const keys = items.flatMap((i) => i.accelerator ?? []);
+    expect(keys).toEqual(["CmdOrCtrl+1", "CmdOrCtrl+2", "CmdOrCtrl+3", "CmdOrCtrl+,"]);
     expect(template.some((m) => m.role === "editMenu")).toBe(true);
   });
 });

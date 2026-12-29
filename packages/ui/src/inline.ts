@@ -33,6 +33,14 @@ export function themeSwitchHtml(): string {
   return asset("theme-switch.html").toString();
 }
 
+/** Keyboard shortcuts for the web and desktop pages (ADR-0165): a classic script and its styles. */
+export function keysScript(): string {
+  return asset("keys.js").toString();
+}
+export function keysCss(): string {
+  return asset("keys.css").toString();
+}
+
 /** Styles for maths rendered by `renderMaths`. */
 export function mathsCss(): string {
   return asset("maths.css").toString();

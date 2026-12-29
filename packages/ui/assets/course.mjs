@@ -18,10 +18,13 @@ export function mountCourse(root, host) {
   const skipPlacement = get("skip-placement");
   const explainButton = get("explain");
   const { audio } = host;
+  const summary = settings.querySelector("summary");
   const events = new win.AbortController();
   const listen = (element, type, fn) =>
     element.addEventListener(type, fn, { signal: events.signal });
   let screen;
+  // What had the focus before the menu opened, so closing it goes back there.
+  let before;
   // One in-memory draft per mode. Switching never starts or repeats a request.
   const review = { mode: "load" };
   const marked = { mode: "consent", prompt: "Marked practice" };
@@ -42,6 +45,10 @@ export function mountCourse(root, host) {
     stopSpeech?.();
     notice.textContent = "";
   }
+  function closeMenu() {
+    settings.open = false;
+    focus(before?.isConnected && !before.closest("[hidden]") ? before : summary);
+  }
   function show(name) {
     stopListening();
     if (screen) screen.hidden = true;
@@ -58,10 +65,7 @@ export function mountCourse(root, host) {
       play(false);
       startUpload();
     } else if (event.target === answer) advance();
-    else if (event.target === note) {
-      settings.open = false;
-      focus(settings.querySelector("summary"));
-    }
+    else if (event.target === note) closeMenu();
   }
 
   for (const img of root.querySelectorAll("img")) {
@@ -190,8 +194,14 @@ export function mountCourse(root, host) {
     if (settings.open) {
       refreshProgress();
       resize(note);
+      before = doc.activeElement === doc.body ? summary : doc.activeElement;
       focus(note);
     }
+  });
+  listen(summary, "click", (event) => {
+    if (!settings.open) return;
+    event.preventDefault();
+    closeMenu();
   });
   function dismiss(event) {
     if (settings.open && !settings.contains(event.target) && !sound.contains(event.target))
@@ -203,8 +213,7 @@ export function mountCourse(root, host) {
     listen(part, "keydown", (event) => {
       if (settings.open && event.key === "Escape" && !event.isComposing) {
         event.preventDefault();
-        settings.open = false;
-        focus(settings.querySelector("summary"));
+        closeMenu();
       }
     });
 
@@ -240,7 +249,10 @@ export function mountCourse(root, host) {
     if (wanted) play(true);
     else audio.pause();
   });
+  // A pointer click may start the music. A shortcut clicks the same controls, but
+  // using the keyboard shouldn't start it, apart from the sound switch itself.
   listen(root, "click", (event) => {
+    if (!event.isTrusted) return;
     if (!sound.contains(event.target) && !event.target.closest(".mic")) play(false);
   });
 

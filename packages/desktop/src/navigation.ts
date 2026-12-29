@@ -8,6 +8,8 @@ export const APP_HOME = `${APP_SCHEME}://${APP_HOST}/`;
 /** The settings page, which the main process renders itself because it keeps the key. */
 export const SETTINGS_PATH = "/settings";
 export const APP_SETTINGS = `${APP_SCHEME}://${APP_HOST}${SETTINGS_PATH}`;
+/** The list of saved courses (ADR-0163). */
+export const APP_COURSES = `${APP_SCHEME}://${APP_HOST}/courses`;
 /** The shared first-open screen (#122): exam date and lesson richness. */
 export const FIRST_OPEN_PATH = "/first-open";
 export const APP_FIRST_OPEN = `${APP_SCHEME}://${APP_HOST}${FIRST_OPEN_PATH}`;
