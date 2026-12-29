@@ -14,7 +14,7 @@ Every control can be reached with Tab ([accessibility checklist](../design/acces
 ## Decision
 
 1. **Enter carries the study loop.** With no control focused, Enter does what the main button does. While a question waits, it goes to the answer field instead, so it never submits an answer from outside the field. A held Enter is ignored.
-2. **Alt and a letter reaches the other actions**, including from the answer field: A answer, E Explain and Move on, S skip the check, P switch practice mode, M menu, U sound, C courses, N add a course, R reopen a changed course, B back from Settings. On macOS, Option types characters, so these work only outside text boxes.
+2. **Alt and a letter reaches the other actions**, including from the answer field: A answer, E Explain and Move on, S skip the check, P switch practice mode, M menu, U sound, C courses, N add a course, R reopen a changed course, G course progress, B back from Settings or progress. On macOS, Option types characters, so these work only outside text boxes.
 3. **Alt+K lists the shortcuts** on every page, and the course menu and course list have a button for it.
 4. **The markup declares the keys.** One shared script reads `data-key` attributes, so the list, `aria-keyshortcuts` and the behaviour come from the same place. A shortcut clicks the visible control and does nothing when it is hidden or disabled.
 5. Closing the menu returns the focus to where it was. Up and Down move through the course list.

@@ -11,6 +11,7 @@ import {
   JsonFileStore,
   loadTunables,
   openDatabase,
+  type CourseProgress,
 } from "@vanilla/core";
 import { geometryCourse } from "../../core/test/fixtures/geometry/course.js";
 import { createApp } from "../src/app.js";
@@ -219,4 +220,37 @@ it("gives the course list and Add a course their keys", async () => {
   const page = await (await app.request("/courses")).text();
   expect(page).toContain("data-key-list");
   expect(page).toMatch(/href="\/new-course" data-key="n"/u);
+});
+
+it("shows progress through one course, with no course contents in the page source", async () => {
+  const { app, open, db } = await setup(["databases", "oop"], [draft("About objects"), mark]);
+  try {
+    const page = await app.request("/courses/oop/progress");
+    expect(page.status).toBe(200);
+    const body = await page.text();
+    const script = body.match(/<script type="module">([\s\S]*?)<\/script>/)![1]!;
+    expect(() => new Function(script.replace(/^\s*import .*$/gmu, ""))).not.toThrow();
+    expect(script).toContain(COURSE_HEADER);
+    expect((await app.request("/progress.mjs")).status).toBe(200);
+    expect((await app.request("/courses/missing/progress")).status).toBe(404);
+    expect((await app.request("/courses/..%2Foop/progress")).status).toBe(404);
+
+    const oop = await open("oop");
+    const consent = { consent: true };
+    await oop("end-placement", consent);
+    const { token } = (await (await oop("practice", consent)).json()) as { token: string };
+    await oop("mark", { ...consent, token, answer: "42", responseTimeMs: 1000 });
+    const overview = (await (await oop("overview", {})).json()) as CourseProgress;
+    expect(overview).toMatchObject({ answered: 1, overall: { tested: 1 } });
+    const topics = overview.sections.flatMap((s) => s.topics);
+    expect(topics).toHaveLength(overview.overall.total);
+    expect(topics.filter((t) => t.chanceNow !== null)).toHaveLength(1);
+    for (const { topic } of topics) expect(body).not.toContain(topic);
+    // Another course's answers don't count here.
+    const other = await (await oop("overview", {}, "databases")).json();
+    expect(other).toMatchObject({ answered: 0, overall: { tested: 0 }, chanceOnTested: null });
+    expect((await oop("overview", {}, "missing")).status).toBe(409);
+  } finally {
+    db.close();
+  }
 });

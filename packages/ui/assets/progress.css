@@ -1,0 +1,64 @@
+/* Progress through a whole course (ADR-0167). */
+main a {
+  color: var(--ink);
+}
+.progress-headline {
+  margin-block: 1.5rem 0.75rem;
+  font-size: 1.25rem;
+}
+.progress-headline strong {
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+  font-weight: normal;
+}
+.progress-meter {
+  display: block;
+  height: 0.5rem;
+  border: 1px solid var(--ink-muted);
+}
+.progress-meter span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  forced-color-adjust: none;
+}
+@media (forced-colors: active) {
+  .progress-meter span {
+    background: CanvasText;
+  }
+}
+.progress-quiet {
+  color: var(--ink-muted);
+}
+.progress-section summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+.progress-section summary .progress-meter {
+  grid-column: 1 / -1;
+  height: 0.25rem;
+  border-width: 0 0 1px;
+}
+.progress-name::before {
+  content: "+";
+  display: inline-block;
+  width: 1.25rem;
+}
+.progress-section[open] .progress-name::before {
+  content: "−";
+}
+.progress-section ul {
+  margin: 0.25rem 0 1rem;
+  padding: 0 0 0 1.25rem;
+  list-style: none;
+}
+.progress-section li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+  padding-block: 0.25rem;
+}

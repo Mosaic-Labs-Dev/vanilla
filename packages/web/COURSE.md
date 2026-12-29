@@ -72,3 +72,7 @@ The [shared UI](../ui/src/course.ts) supplies the markup, styles and controller.
 Run `npm run check`. The [upload test](test/upload.test.ts) substitutes synthetic page text at the PDF boundary and scripted model replies. It reopens the resulting file without a key and checks that comparison leaves the file byte-for-byte unchanged. The [route tests](test/course.test.ts) cover blank attempts, stale tokens, identity, malformed requests, unavailable files, source disclosure and maths. Check real devices, local speech support, screen readers and real provider output separately.
 
 To withdraw marked practice alone, remove the `practiceDb` dependency from [the web entry](src/main.ts). Retain the migration and existing records. To withdraw [#624](https://github.com/Mosaic-Labs-Dev/vanilla/pull/624), revert its squash on a reviewed branch from dev. Restore the earlier root diagnostics and upload form together. Keep the existing status and upload APIs, the course file, extraction checkpoints and any SQLite records intact. Keep migration 0013 and the SQLite history when restoring the earlier routes.
+
+## Course progress
+
+The logo menu links to **Course progress** (`/courses/<name>/progress`): how many topics have been tested, overall and by section, with estimates for the tested ones only ([ADR-0167](../../docs/decisions/0167-course-progress-page.md)).

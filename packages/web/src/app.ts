@@ -4,6 +4,7 @@ import { mountPractice } from "./practice.js";
 import { coursePage, mountCourseAssets } from "./course-page.js";
 import { mountFirstOpen } from "./first-open.js";
 import { mountCourseReview, mountProgress, SAVED_NAME } from "./course.js";
+import { progressPage } from "./progress-page.js";
 import { coursesPage, savedCourses } from "./courses-page.js";
 
 import { mountUpload, type Upload } from "./upload.js";
@@ -104,6 +105,14 @@ export function createApp({ store, tunables, llm, upload, practiceDb }: Deps): H
       return c.html(page("unavailable", name), 500);
     }
   });
+  if (practiceDb)
+    app.get("/courses/:name/progress", async (c) => {
+      privatePage(c);
+      const name = c.req.param("name");
+      const saved = SAVED_NAME.test(name) && ((await store.list?.()) ?? []).includes(name);
+      if (!saved) return c.html(coursesPage(await savedCourses(store)), 404);
+      return c.html(progressPage(name));
+    });
   if (upload)
     app.get("/new-course", (c) => {
       privatePage(c);

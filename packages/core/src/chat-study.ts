@@ -5,6 +5,7 @@
 import { answerTimeOrNull } from "./answer-time.js";
 import type { DatabaseSync } from "node:sqlite";
 import { ChatStopRule, type StopSuggestion } from "./chat-stop.js";
+import { courseProgress, type ItemStanding } from "./course-progress.js";
 import { wordCount } from "./model/explanation-reading.js";
 import { helpSignals, PracticeConflict, PracticeStore } from "./db/practice-store.js";
 import { utcNow, uuidv7 } from "./db/ids.js";
@@ -17,7 +18,7 @@ import type { MarkingResult } from "./marking/result.js";
 import { QuestionSpec } from "./queue/types.js";
 import { containsMarkingField } from "./queue/visible.js";
 import { examTerms } from "./selector/exams.js";
-import { learnerBeliefs, pickPracticeItem } from "./selector/practice-pick.js";
+import { learnerBeliefs, pickPracticeItem, practiceCourse } from "./selector/practice-pick.js";
 import type { Candidate } from "./selector/score.js";
 import { pickStretchPart, type StretchPart } from "./selector/stretch.js";
 import { endPlacement, placementNext, placementPosition } from "./practice-placement.js";
@@ -238,6 +239,29 @@ export async function openChatStudy(
   /** The history that estimates and counts read: stretch answers are left out. */
   function syllabusHistory(c: Course) {
     return c.store.history().filter((h) => !isStretchId(h.itemId));
+  }
+
+  /** Each item's standing from the stored history, in the order of the course. */
+  function standings(c: Course, now: Date): (ItemStanding & { learned: boolean })[] {
+    const history = syllabusHistory(c);
+    const beliefs = learnerBeliefs(c.items, c.data.map.edges, history, c.tunables);
+    const fsrs = Fsrs.fromTunables(c.tunables);
+    const discrimination = c.tunables.number("C13");
+    return c.items.map((item) => {
+      const b = beliefs.get(item.id)!;
+      const ability = chanceCorrect(b.ability.mean, {
+        difficulty: 0,
+        discrimination,
+        guessing: 0,
+      });
+      const recall = b.memory ? fsrs.recallAt(b.memory, now) : 1;
+      return {
+        item,
+        attempts: history.filter((h) => h.itemId === item.id).length,
+        chanceNow: ability * recall,
+        learned: Boolean(b.memory),
+      };
+    });
   }
 
   /**
@@ -667,30 +691,33 @@ export async function openChatStudy(
     async progress(now = new Date()) {
       const c = await course();
       if (!c) return undefined;
-      const history = syllabusHistory(c);
-      const beliefs = learnerBeliefs(c.items, c.data.map.edges, history, c.tunables);
-      const fsrs = Fsrs.fromTunables(c.tunables);
-      const discrimination = c.tunables.number("C13");
-      const topics: TopicProgress[] = c.items.map((item) => {
-        const b = beliefs.get(item.id)!;
-        const ability = chanceCorrect(b.ability.mean, {
-          difficulty: 0,
-          discrimination,
-          guessing: 0,
-        });
-        const recall = b.memory ? fsrs.recallAt(b.memory, now) : 1;
-        return {
-          topic: item.label,
-          attempts: history.filter((h) => h.itemId === item.id).length,
-          chanceNow: ability * recall,
-          learned: Boolean(b.memory),
-        };
-      });
+      const topics: TopicProgress[] = standings(c, now).map(({ item, ...standing }) => ({
+        topic: item.label,
+        ...standing,
+      }));
       return {
         examDate: c.examDate ?? null,
         exams: c.exams,
-        answered: history.length,
+        answered: syllabusHistory(c).length,
         topics: topics.sort((a, b) => a.chanceNow - b.chanceNow),
+      };
+    },
+
+    /** Progress through the whole course, section by section (ADR-0167). */
+    async courseProgress(now = new Date()) {
+      const c = await course();
+      if (!c) return undefined;
+      const tagged = await papers();
+      // The marks the selector works with (ADR-0059). Without a paper they are all equal.
+      const marks = practiceCourse(c.items, [], tagged, c.tunables.number("B11"));
+      return {
+        examDate: c.examDate ?? null,
+        answered: syllabusHistory(c).length,
+        papers: tagged.length,
+        ...courseProgress(
+          standings(c, now),
+          tagged.length ? new Map([...marks].map(([id, item]) => [id, item.marks])) : undefined,
+        ),
       };
     },
   };
