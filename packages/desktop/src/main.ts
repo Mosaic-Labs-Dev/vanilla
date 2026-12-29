@@ -40,6 +40,7 @@ import {
   startUrl,
 } from "./navigation.js";
 import { answerPage } from "./pages.js";
+import { linuxPasswordStore, PASSWORD_STORE_SWITCH } from "./password-store.js";
 import { secretFile } from "./secret-file.js";
 import { checkForNewerRelease, updateCheckTimeout, updateOnLaunch } from "./update-check.js";
 
@@ -49,6 +50,14 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 app.enableSandbox();
+
+// Electron reads this switch before "ready", so set it while the entry runs.
+const passwordStore = linuxPasswordStore(
+  process.platform,
+  process.env,
+  app.commandLine.hasSwitch(PASSWORD_STORE_SWITCH),
+);
+if (passwordStore) app.commandLine.appendSwitch(PASSWORD_STORE_SWITCH, passwordStore);
 
 // Don't await this at the top level: in an ES module entry, Electron fires
 // "ready" only after the entry has finished evaluating, so it would never resolve.
