@@ -54,8 +54,8 @@ export function coursePage(
           </p>
         </main>
         <script type="module">
-          import { mountCourse } from "/course.mjs";
           import { loopingAudio } from "/loop.mjs";
+          import { mountCourse } from "/course.mjs";
           let snapshot;
           async function post(action, data) {
             const response = await fetch("/api/course/" + action, {
