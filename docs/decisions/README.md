@@ -109,6 +109,7 @@ Read these in order to see how the design got to where it is.
 | [0161](0161-build-the-course-in-chat-in-one-go.md) | Build the course in chat in one go: one recipe, one save | Proposed (pending human review) |
 | [0162](0162-study-in-the-side-panel.md) | Study in the MCP Apps side panel, and keep the chat for setup | Proposed |
 | [0164](0164-light-by-default-with-a-theme-choice.md) | Light paper by default, with a theme choice | Proposed |
+| [0166](0166-course-music-and-its-switch.md) | Loop the course music seamlessly and show its switch on opening | Proposed |
 | [0136](0136-simulated-item-skips.md) | Separate a simulated pass from a wrong answer | Accepted |
 | [0137](0137-selector-controls.md) | Flag changes in matched simulator outcomes for review | Accepted |
 | [0109](0109-skipped-lesson-richness.md) | Use Quick when the learner skips the lesson choice | Proposed (pending human review) |

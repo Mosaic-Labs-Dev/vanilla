@@ -12,6 +12,9 @@ export function mountCourseAssets(app: Hono) {
   app.get("/review.mjs", (c) =>
     c.body(courseView.reviewModule, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
   );
+  app.get("/loop.mjs", (c) =>
+    c.body(courseView.loopModule, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
+  );
   app.get("/course.mp3", (c) =>
     c.body(readFileSync(courseView.sound), 200, { "Content-Type": "audio/mpeg" }),
   );
@@ -52,6 +55,7 @@ export function coursePage(
         </main>
         <script type="module">
           import { mountCourse } from "/course.mjs";
+          import { loopingAudio } from "/loop.mjs";
           let snapshot;
           async function post(action, data) {
             const response = await fetch("/api/course/" + action, {
@@ -73,7 +77,7 @@ export function coursePage(
           }
           mountCourse(document.querySelector("[data-course]"), {
             logo: "/course.jpg",
-            audio: new Audio("/course.mp3"),
+            audio: loopingAudio(window, "/course.mp3"),
             soundEnabled() {
               try {
                 return sessionStorage.getItem("vanilla.sound") !== "off";

@@ -32,7 +32,7 @@ For a short fact, keep feedback beside the response. A correct answer gets a bri
 
 ![The logo expanded into a "What would you like to change?" box above a question](images/instructions-flyout.jpg)
 
-Select the corner mark to reveal a single feedback field with a microphone. Show the sound switch in the upper right corner only while the menu is open. Activating the mark again, pressing Escape or leaving the panel hides both controls. Keep the current answer intact. Relate feedback to the question being viewed. “Move on” and “repeat this” are requests for the session. They must not remove a concept or count as evidence that it was mastered.
+Select the corner mark to reveal a single feedback field with a microphone. Show the sound switch in the upper right corner while the menu is open, and briefly when a course opens ([ADR-0166](../decisions/0166-course-music-and-its-switch.md)). Activating the mark again, pressing Escape or leaving the panel hides both controls. Keep the current answer intact. Relate feedback to the question being viewed. “Move on” and “repeat this” are requests for the session. They must not remove a concept or count as evidence that it was mastered.
 
 Decide what feedback the tutor may send to a model before connecting the field to one. [Browser speech recognition](https://github.com/mdn/content/blob/25871546e715779a39a2d962820a35e44b6a6df1/files/en-us/web/api/web_speech_api/using_the_web_speech_api/index.md#L18) can use an online service. Review disclosure and permission before integrating it with the app.
 
