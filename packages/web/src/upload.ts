@@ -5,9 +5,11 @@ import { join } from "node:path";
 import type { Hono } from "hono";
 import { stream } from "hono/streaming";
 import {
+  COURSE_NAME,
   CourseInputError,
   courseCopy,
   CourseValidationError,
+  DEFAULT_COURSE,
   emptyMap,
   extractMap,
   ExtractionCheckpoints,
@@ -25,7 +27,8 @@ import {
 import { pdfDocument } from "./pdf.js";
 
 export interface Upload {
-  writer: ReturnType<typeof initialCourse>;
+  /** Saves a new course under a name. A saved course is never replaced. */
+  writer: (course: string) => ReturnType<typeof initialCourse>;
   embedder: Embedder | null;
   reviewDir?: string;
   /** Finished extraction steps, kept apart from the course so a retry resumes (#137). */
@@ -61,7 +64,7 @@ export function localUpload(dir: string): Upload {
   }
   // Avoid loading the native embedding runtime on a status-only visit.
   return {
-    writer: initialCourse(dir, "dev", courseCopy(database, "dev")),
+    writer: (course) => initialCourse(dir, course, courseCopy(database, course)),
     reviewDir: dir,
     checkpoints: {
       get: (key) => tryStore((s) => s.get(key), undefined),
@@ -157,7 +160,7 @@ async function uploadError(error: unknown, reviewDir?: string): Promise<string> 
 
 export function mountUpload(
   app: Hono,
-  { writer, embedder, checkpoints, reviewDir }: Upload,
+  { writer: writerFor, embedder, checkpoints, reviewDir }: Upload,
   llm: LlmClient | null,
   tunables: Tunables,
 ) {
@@ -184,6 +187,10 @@ export function mountUpload(
 
   app.post("/api/upload/course", async (c) => {
     if (!llm) return c.text("Configure a model before uploading.", 503);
+    const name = c.req.query("course") ?? DEFAULT_COURSE;
+    if (!COURSE_NAME.test(name))
+      return c.text("Name the course with lower-case letters, digits and hyphens.", 400);
+    const writer = writerFor(name);
     try {
       await writer.checkAvailable();
     } catch (error) {

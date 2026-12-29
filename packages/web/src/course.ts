@@ -5,11 +5,23 @@ import {
   type Tunables,
   practiceSnapshot,
   courseExamples,
+  DEFAULT_COURSE,
   emptyMap,
   type Store,
 } from "@vanilla/core";
 import { courseParts } from "@vanilla/ui/course";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
+
+/** The course a page is open on, sent with every request. The page also sends a
+ * digest of the record, so a changed or different course is refused. */
+export const COURSE_HEADER = "X-Vanilla-Course-Name";
+
+/** Names of saved records, which are also file names. */
+export const SAVED_NAME = /^[A-Za-z0-9_-]+$/u;
+
+export function requestedCourse(c: Context): string {
+  return c.req.header(COURSE_HEADER) ?? DEFAULT_COURSE;
+}
 
 /** The same local record as first upload. No course contents in navigable URLs,
  * page source or error messages. Review does not require a configured model. */
@@ -21,6 +33,7 @@ export function mountCourseReview(app: Hono, store: Store) {
       return c.text("Use the local app.", 403);
     if (c.req.header("content-type")?.split(";")[0]?.trim() !== "application/json")
       return c.text("Expected JSON.", 400);
+    if (!SAVED_NAME.test(requestedCourse(c))) return c.text("Invalid course name.", 400);
     await next();
   });
 
@@ -47,10 +60,11 @@ export function mountCourseReview(app: Hono, store: Store) {
       else read = (course) => course.compare(token, answer);
 
       try {
-        const data = await store.load("dev");
-        if (data && data.learner.studentId !== "dev") return c.text("Course unavailable.", 409);
+        const name = requestedCourse(c);
+        const data = await store.load(name);
+        if (data && data.learner.studentId !== name) return c.text("Course unavailable.", 409);
         if (data) c.header("X-Vanilla-Course", practiceSnapshot(data));
-        const examples = courseExamples("dev", data?.map ?? emptyMap());
+        const examples = courseExamples(name, data?.map ?? emptyMap());
         const result = read(examples);
         if (!result) return c.text("Course changed. Reopen this course.", 409);
         if ("done" in result) return c.json(result);
@@ -89,14 +103,15 @@ export function mountProgress(
       const snapshot = c.req.header("X-Vanilla-Course");
       if (!snapshot) return invalid();
       try {
-        const data = await store.load("dev");
-        if (data?.learner.studentId !== "dev" || practiceSnapshot(data) !== snapshot)
+        const name = requestedCourse(c);
+        const data = await store.load(name);
+        if (data?.learner.studentId !== name || practiceSnapshot(data) !== snapshot)
           return c.text("Course changed.", 409);
         const study = await openChatStudy(
           database(),
           tunables,
           async () => data,
-          async () => (await store.paperShares?.("dev")) ?? [],
+          async () => (await store.paperShares?.(name)) ?? [],
         );
         if (typeof date === "string") await study.setExamDate(date);
         return c.json(await study.progress());

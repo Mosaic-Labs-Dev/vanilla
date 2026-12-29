@@ -65,6 +65,8 @@ npm run dev:web
 
 Open http://localhost:3000. It restarts when you change a file. Without an API key it still runs, without LLM features.
 
+With several courses saved, the page lists them and each opens at `/courses/<name>`. **Add a course** uploads another one. Courses built through the MCP server appear too when both use the same data folder, so you can build in Claude and study here with an API key ([ADR-0163](docs/decisions/0163-several-courses-in-the-web-app.md)).
+
 The web app talks to OpenAI by default. Set `VANILLA_LLM_PROVIDER=anthropic` to use Anthropic instead, and `VANILLA_MODEL` to pick a model. To check your key and model work, run `npm run smoke:llm`. It sends one tiny request and prints the reply, never the key.
 
 ### Run the desktop app

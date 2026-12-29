@@ -1,15 +1,14 @@
 // Several courses in one data folder (#686): one saved record per course.
 // The course the web app uses is the default, so existing data keeps working.
 
-import type { Store } from "@vanilla/core";
+import { COURSE_NAME, DEFAULT_COURSE, type Store } from "@vanilla/core";
 import { z } from "zod";
 
-/** The record the web app and extraction CLI use. */
-export const DEFAULT_COURSE = "dev";
+export { DEFAULT_COURSE };
 
 export const courseName = z
   .string()
-  .regex(/^[a-z0-9][a-z0-9-]{0,39}$/u)
+  .regex(COURSE_NAME)
   .optional()
   .describe(
     "The course's short name, e.g. labour-economics (lower-case letters, digits and hyphens). " +

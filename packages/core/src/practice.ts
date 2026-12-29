@@ -31,6 +31,7 @@ import type { Candidate } from "./selector/score.js";
 import { ChatStopRule, type StopSuggestion } from "./chat-stop.js";
 import { endPlacement, placementNext } from "./practice-placement.js";
 import { containsMarkingField } from "./queue/visible.js";
+import { DEFAULT_COURSE } from "./store/course-name.js";
 import type { StudentData } from "./store/store.js";
 import type { Tunables } from "./tunables/tunables.js";
 
@@ -131,6 +132,8 @@ function forItem(question: IsomorphDraft, item: Sourced) {
 
 /** Options for the practice session. */
 export interface PracticeOptions {
+  /** The saved course to practise. The default course when absent (ADR-0163). */
+  course?: string;
   /**
    * The isomorph checks that are not built yet (ADR-0027 tags, C32
    * difficulty, the isomorph's own difficulty estimate). Until all are given,
@@ -186,8 +189,9 @@ export async function openPractice(
   papers: () => Promise<Record<string, number>[]> = async () => [],
   options: PracticeOptions = {},
 ) {
+  const name = options.course ?? DEFAULT_COURSE;
   const data = await load();
-  if (!data || data.learner.studentId !== "dev") throw new PracticeConflict();
+  if (!data || data.learner.studentId !== name) throw new PracticeConflict();
   const course = practiceSnapshot(data);
   if (course !== snapshot) throw new PracticeConflict();
   const items = data.map.items.filter(sourced);
@@ -199,8 +203,9 @@ export async function openPractice(
   if (log.localLearners().length > 1) throw new PracticeConflict();
   const learner = log.localLearner();
   const store = new PracticeStore(db, learner, course);
-  // The stored papers and the student's choice for each (ADR-0044).
-  const pastPapers = new MapStore(db, learner);
+  // The stored papers and the student's choice for each (ADR-0044), from the
+  // copy saved under this course's name (ADR-0154).
+  const pastPapers = new MapStore(db, learner, name);
   const question = (item: Sourced) => draftQuestion(llm, item, pastPapers, tunables, options);
   // The session stop rule (ADR-0054), shared with chat study.
   const stop = new ChatStopRule(db, learner, course, tunables);

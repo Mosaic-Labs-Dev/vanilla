@@ -1,11 +1,22 @@
 import { html } from "hono/html";
 
 /** Same first-course contract as the development uploader (ADR-0085). */
-export function uploadPanel() {
+export function uploadPanel(nameRequired = false) {
   return html`
     <section class="sheet" id="upload" aria-label="Add course material" hidden>
       <form id="course">
         <fieldset id="selection">
+          <label class="quiet"
+            >Course name${nameRequired ? "" : " (optional)"}
+            <input
+              id="course-name"
+              pattern="[a-z0-9][a-z0-9\\-]{0,39}"
+              placeholder="e.g. databases"
+              title="Lower-case letters, digits and hyphens"
+              autocomplete="off"
+              ${nameRequired ? "required" : ""}
+            />
+          </label>
           <label id="drop"
             >drop content
             <input class="picker" type="file" multiple accept=".pdf,.txt" id="files" />
@@ -141,6 +152,7 @@ const client = html`<script type="module">
       return;
     }
     get("recover").hidden = true;
+    const name = get("course-name").value.trim();
     const data = new FormData();
     for (const file of files) data.append("files", file, file.name);
     get("selection").disabled = true;
@@ -148,11 +160,14 @@ const client = html`<script type="module">
     progress.textContent = "Uploading…";
     const controller = new AbortController();
     try {
-      const reply = await fetch("/api/upload/course", {
-        method: "POST",
-        body: data,
-        signal: controller.signal,
-      });
+      const reply = await fetch(
+        "/api/upload/course" + (name ? "?course=" + encodeURIComponent(name) : ""),
+        {
+          method: "POST",
+          body: data,
+          signal: controller.signal,
+        },
+      );
       if (!reply.ok) {
         if (reply.status === 409) get("recover").hidden = false;
         progress.textContent = await reply.text();
@@ -176,10 +191,14 @@ const client = html`<script type="module">
           if (event.done) {
             for (const message of event.warnings) addText(notices, "li", message);
             progress.textContent = event.warnings.length
-              ? "Course saved with coverage gaps. Review the flagged entries in dev.json before using the map."
+              ? "Course saved with coverage gaps. Review the flagged entries in " +
+                (name || "dev") +
+                ".json before using the map."
               : "Your course is saved.";
             get("refresh").textContent = event.warnings.length ? "Server status" : "Next";
-            if (event.warnings.length) get("refresh").href = "/status";
+            if (name) get("refresh").href = "/courses/" + name;
+            if (event.warnings.length)
+              get("refresh").href = "/status" + (name ? "?course=" + name : "");
             get("refresh").hidden = false;
             get("refresh").focus();
             return;

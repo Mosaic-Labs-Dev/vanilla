@@ -66,7 +66,7 @@ async function ask(
   const db = openDatabase(":memory:");
   try {
     const learner = new TutorLog(db).localLearner();
-    const store = new MapStore(db, learner);
+    const store = new MapStore(db, learner, "dev");
     await store.save(course);
     if (reservation) store.setPaperReservation("Exam.pdf", reservation);
     const tunables = await loadTunables();
