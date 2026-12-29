@@ -183,15 +183,22 @@ body:has([data-course]) {
   text-decoration: underline;
 }
 [data-course] #sound {
-  position: absolute;
-  top: 0;
-  right: 0;
+  position: fixed;
+  z-index: 2;
+  top: var(--top);
+  right: var(--edge);
+  visibility: hidden;
+  font-size: 1rem;
   display: flex;
   align-items: center;
   gap: 0.6rem;
   min-height: 2.75rem;
   padding: 0.4rem 0.75rem;
   background: var(--surface);
+}
+/* With the menu, for a moment on opening, and while in use (ADR-0166). */
+[data-course] :is(#settings[open] + #sound, #sound.shown, #sound:hover, #sound:focus-visible) {
+  visibility: visible;
 }
 [data-course] #sound[aria-checked="true"] .mute {
   display: none;

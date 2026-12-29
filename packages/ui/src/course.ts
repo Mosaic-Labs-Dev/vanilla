@@ -15,6 +15,8 @@ export const courseView = {
   module: asset("course.mjs"),
   /** The upload's review step, shared by both apps (#121). */
   reviewModule: asset("review.mjs"),
+  /** Plays `sound` as a seamless loop (ADR-0166). */
+  loopModule: asset("loop.mjs"),
   sound: new URL("../assets/still-room.mp3", import.meta.url),
 };
 
