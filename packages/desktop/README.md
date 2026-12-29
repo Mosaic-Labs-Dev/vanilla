@@ -39,7 +39,7 @@ The study screens run the same shared loop as the other apps: the web app's prac
 - **Offline except the provider.** Every request with the key goes through a fetch that reaches only the chosen provider's host (`api.anthropic.com` or `api.openai.com`) over https. A test runs a study session with every other host blocked. The one-off embedding model download (ADR-0073) and the web searches during extraction (ADR-0023, ADR-0028) are not part of this loop.
 - **No key, no study screens.** Without a key the app opens on Settings and the core process runs without LLM features. Saving or removing the key restarts the core process with the study screens on or off. The first saved key leads on to the first-open screen (exam date and lesson richness, #122), then the course. The app menu has Study, Courses, Exam date and lessons, and Settings, on Ctrl or Cmd with 1, 2, 3 and comma. The pages have [their own shortcuts](../../docs/decisions/0165-keyboard-shortcuts.md).
 - **Questions are written on demand.** How far ahead to write them is [C119](../../docs/parameters.md#c119), TBD ([#464](https://github.com/Mosaic-Labs-Dev/vanilla/issues/464)).
-- The web app answers its course APIs only for loopback requests from its own page. The core process maps a `vanilla://app` page's request to that form ([`asLocalRequest`](src/core-service.ts)); a request with any other origin is passed on unchanged and refused.
+- The web app answers its course APIs only for loopback requests from its own page. The core process maps a `vanilla://app` page's request to that form ([`asLocalRequest`](src/core-service.ts)); a request with any other origin is passed on unchanged and refused. Electron 45 sends no `Origin` header to the app's own scheme, so a request without one counts as the app's.
 
 ## The API key (#186)
 
@@ -47,6 +47,7 @@ The study screens run the same shared loop as the other apps: the web app's prac
 
 - It is encrypted with Electron's `safeStorage`, whose encryption key is held by macOS Keychain, Windows DPAPI or, on Linux, GNOME libsecret or KWallet. Only the encrypted bytes are written, to `api-key.bin` in the app's data folder (owner-only, written atomically).
 - On Linux, `safeStorage` falls back to a hardcoded password (`basic_text`) when no secret service is running. That backend, an unknown one, or no encryption at all means **the key is not saved** and the student is told why.
+- Chromium tries the keyring only on desktops it recognises, so on Linux outside KDE the app asks for libsecret itself ([`src/password-store.ts`](src/password-store.ts)). A `--password-store` switch on the command line overrides it.
 - Before writing, the store checks that the encrypted bytes don't contain the key and decrypt back to it.
 - The key is never logged, never in an error message, never in SQLite, and never sent back to the renderer: `key-status` only says whether one is saved. `KeyStore.read()` is used only by the main process's own model calls (#127).
 

@@ -20,13 +20,14 @@ const LOCAL_ORIGIN = "http://localhost";
  * Origin header matches the page (so another site can't spend the key). Here
  * the only pages are the app's own under vanilla://app/, reached through the
  * main process with no port open, so an app origin is mapped to the loopback
- * one. Any other origin is passed on unchanged, and the web app refuses it.
+ * one. Electron 45 leaves the Origin header out of requests to the app's own
+ * scheme, so a request without one counts as the app's too. Any other origin is passed on unchanged, and the web app refuses it.
  */
 export function asLocalRequest(request: Request): Request {
   const url = new URL(request.url);
   if (url.protocol !== `${APP_SCHEME}:` || url.host !== APP_HOST) return request;
   const headers = new Headers(request.headers);
-  if (headers.get("origin") === APP_ORIGIN) headers.set("origin", LOCAL_ORIGIN);
+  if ((headers.get("origin") ?? APP_ORIGIN) === APP_ORIGIN) headers.set("origin", LOCAL_ORIGIN);
   return new Request(`${LOCAL_ORIGIN}${url.pathname}${url.search}`, {
     method: request.method,
     headers,
