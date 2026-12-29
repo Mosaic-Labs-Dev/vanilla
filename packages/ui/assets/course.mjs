@@ -1,3 +1,6 @@
+/** How long the sound switch shows on its own (A38), in milliseconds. */
+const SOUND_SHOWN_MS = 4000;
+
 /** Host supplies local media and the request functions. No browser storage or model access. */
 export function mountCourse(root, host) {
   const doc = root.ownerDocument;
@@ -26,6 +29,7 @@ export function mountCourse(root, host) {
   let startedAt;
   let stopSpeech;
   let timer;
+  let soundTimer;
 
   function resize(field) {
     field.style.height = "auto";
@@ -190,21 +194,29 @@ export function mountCourse(root, host) {
     }
   });
   function dismiss(event) {
-    if (settings.open && !settings.contains(event.target)) settings.open = false;
+    if (settings.open && !settings.contains(event.target) && !sound.contains(event.target))
+      settings.open = false;
   }
   listen(doc, "pointerdown", dismiss);
   listen(doc, "focusin", dismiss);
-  listen(settings, "keydown", (event) => {
-    if (event.key === "Escape" && !event.isComposing) {
-      event.preventDefault();
-      settings.open = false;
-      focus(settings.querySelector("summary"));
-    }
-  });
+  for (const part of [settings, sound])
+    listen(part, "keydown", (event) => {
+      if (settings.open && event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        settings.open = false;
+        focus(settings.querySelector("summary"));
+      }
+    });
 
   function reflectSound() {
     sound.setAttribute("aria-checked", String(!audio.paused));
     sound.querySelector("span").textContent = audio.paused ? "Sound off" : "Sound on";
+  }
+  // Shows the switch without the menu: on opening, and when it is used.
+  function showSound() {
+    sound.classList.add("shown");
+    win.clearTimeout(soundTimer);
+    soundTimer = win.setTimeout(() => sound.classList.remove("shown"), SOUND_SHOWN_MS);
   }
   // Keep a deliberate mute across a return to the course in this tab.
   let wanted = host.soundEnabled?.() ?? true;
@@ -218,11 +230,11 @@ export function mountCourse(root, host) {
     }
     reflectSound();
   }
-  audio.loop = true;
   listen(audio, "play", reflectSound);
   listen(audio, "pause", reflectSound);
   listen(sound, "click", () => {
     notice.textContent = "";
+    showSound();
     wanted = audio.paused;
     host.setSoundEnabled?.(wanted);
     if (wanted) play(true);
@@ -654,9 +666,11 @@ export function mountCourse(root, host) {
     });
   listen(next, "click", advance);
   listen(get("continue"), "click", startUpload);
+  // Sound is on unless muted in this tab. The browser may hold it until a click.
+  showSound();
+  play(false);
   if (root.dataset.course === "new" || root.dataset.course === "offline") {
     show("welcome");
-    play(false);
     const introduce = () => {
       if (screen !== get("welcome")) return;
       if (root.dataset.course === "offline") {
@@ -683,6 +697,7 @@ export function mountCourse(root, host) {
   return () => {
     events.abort();
     win.clearTimeout(timer);
+    win.clearTimeout(soundTimer);
     stopListening();
     wanted = false;
     audio.pause();

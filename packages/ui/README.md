@@ -7,6 +7,8 @@ tool show the same text.
 
 ## Course sound
 
+Music is on when a course opens, and the switch shows briefly
+([ADR-0166](../../docs/decisions/0166-course-music-and-its-switch.md)).
 The [sound switch](assets/course.html) keeps the accessible name **Sound**.
 Its visible text and `aria-checked` reflect actual playback, including when the
 browser blocks audio. This follows the [W3C switch pattern](https://github.com/w3c/aria-practices/blob/58ad8278dcda846ba4c47781a0886cab6392ddad/content/patterns/switch/switch-pattern.html#L37).
