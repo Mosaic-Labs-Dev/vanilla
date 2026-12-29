@@ -84,6 +84,24 @@ export function mountProgress(
   tunables: Tunables,
   database: () => DatabaseSync,
 ) {
+  // Read only, so the page needs no digest: it always shows the course as it is now.
+  app.post("/api/course/overview", async (c) => {
+    try {
+      const name = requestedCourse(c);
+      const data = await store.load(name);
+      if (data?.learner.studentId !== name) return c.text("Course unavailable.", 409);
+      const study = await openChatStudy(
+        database(),
+        tunables,
+        async () => data,
+        async () => (await store.paperShares?.(name)) ?? [],
+      );
+      return c.json(await study.courseProgress());
+    } catch (error) {
+      if (error instanceof PracticeConflict) return c.text("Course unavailable.", 409);
+      return c.text("Could not access study progress.", 503);
+    }
+  });
   for (const action of ["progress", "exam-date"] as const) {
     app.post("/api/course/" + action, async (c) => {
       const input: unknown = await c.req.json().catch(() => null);

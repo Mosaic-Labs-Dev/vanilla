@@ -17,6 +17,9 @@ export const courseView = {
   reviewModule: asset("review.mjs"),
   /** Plays `sound` as a seamless loop (ADR-0166). */
   loopModule: asset("loop.mjs"),
+  /** Progress through the whole course (ADR-0167). */
+  progressModule: asset("progress.mjs"),
+  progressCss: asset("progress.css"),
   sound: new URL("../assets/still-room.mp3", import.meta.url),
 };
 

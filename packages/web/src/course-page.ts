@@ -16,6 +16,9 @@ export function mountCourseAssets(app: Hono) {
   app.get("/loop.mjs", (c) =>
     c.body(courseView.loopModule, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
   );
+  app.get("/progress.mjs", (c) =>
+    c.body(courseView.progressModule, 200, { "Content-Type": "text/javascript; charset=utf-8" }),
+  );
   app.get("/course.mp3", (c) =>
     c.body(readFileSync(courseView.sound), 200, { "Content-Type": "audio/mpeg" }),
   );
@@ -67,6 +70,9 @@ export function coursePage(
             document.getElementById("restart").href = location.pathname;
             document.getElementById("status-link").href =
               "/status?course=" + encodeURIComponent(name);
+            const progressLink = document.getElementById("course-progress");
+            progressLink.href = "/courses/" + encodeURIComponent(name) + "/progress";
+            progressLink.hidden = ${progress ? "false" : "true"};
           }
           async function post(action, data) {
             const response = await fetch("/api/course/" + action, {

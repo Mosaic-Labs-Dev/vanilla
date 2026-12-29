@@ -233,6 +233,13 @@ export {
   type TopicProgress,
 } from "./chat-study.js";
 export {
+  courseProgress,
+  type CourseProgress,
+  type CourseProgressSection,
+  type CourseProgressTopic,
+  type ItemStanding,
+} from "./course-progress.js";
+export {
   markingRequest,
   MARK_PROMPT,
   panelQuestion,
