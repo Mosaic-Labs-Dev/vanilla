@@ -9,22 +9,28 @@ import {
   isLessonRichness,
   LessonPreferences,
   saveFirstOpen,
+  TutorLog,
   type Store,
 } from "@vanilla/core";
 import { firstOpenScreenCss, firstOpenScreenHtml } from "@vanilla/ui";
 import { pageKeys, pageTheme } from "./page-theme.js";
 
-const LEARNER = "dev";
+/** The local course record, which also keeps the exam date. */
+const RECORD = "dev";
 
 export function mountFirstOpen(app: Hono, store: Store, database: () => DatabaseSync) {
+  // The learner already on this install, or a new one. A second local learner
+  // would stop marked practice, which cannot choose between them.
+  const learner = () => new TutorLog(database()).localLearner();
+
   app.get("/first-open", async (c) => {
     c.header("Cache-Control", "no-store");
     c.header("Content-Security-Policy", "frame-ancestors 'none'");
     try {
-      const saved = new LessonPreferences(database()).get(LEARNER);
-      const data = await store.load(LEARNER);
-      const examDate =
-        data?.learner.examDate ?? new LessonPreferences(database()).examDate(LEARNER);
+      const preferences = new LessonPreferences(database());
+      const saved = preferences.get(learner());
+      const data = await store.load(RECORD);
+      const examDate = data?.learner.examDate ?? preferences.examDate(learner());
       return c.html(
         firstOpenPage({
           ...(saved?.source === "chosen" ? { richness: saved.richness } : {}),
@@ -48,10 +54,13 @@ export function mountFirstOpen(app: Hono, store: Store, database: () => Database
     )
       return c.text("Invalid request.", 400);
     try {
-      const saved = await saveFirstOpen(store, database(), LEARNER, {
-        examDate: examDate as string | undefined,
-        richness: richness as never,
-      });
+      const saved = await saveFirstOpen(
+        store,
+        database(),
+        learner(),
+        { examDate: examDate as string | undefined, richness: richness as never },
+        RECORD,
+      );
       return c.json(saved);
     } catch {
       return c.text("Could not save your choices.", 503);
