@@ -366,14 +366,19 @@ export function mountCourse(root, host) {
 
   function render() {
     const { mode, prompt, parts, result, draft, busy, changed, status } = current;
-    const writing = mode === "write";
+    // A new topic's lesson comes first, on its own: beside the question it would
+    // give the answer away. Explain brings it back.
+    const reading = mode === "write" && !!current.reading;
+    const writing = mode === "write" && !reading;
     win.scrollTo(0, 0);
     practice.textContent = current === marked ? "Ungraded self-check" : "Marked practice";
     display(question, prompt ?? "", parts);
+    question.hidden = reading;
     // The lesson is server-rendered by the shared lessonHtml, which escapes all
     // prose: only its own markup and renderMaths output reach this slot.
     const lesson = get("lesson");
-    const lessonMarkup = writing || mode === "read" ? current.lesson : undefined;
+    const lessonMarkup =
+      reading || (current.explained && (writing || mode === "read")) ? current.lesson : undefined;
     lesson.hidden = !lessonMarkup;
     if (lessonMarkup) {
       const fragment = doc.createElement("template");
@@ -427,7 +432,7 @@ export function mountCourse(root, host) {
     }
     if (settings.open) return;
     // Read a new lesson first; the answer follows it in the tab order.
-    if (writing && !changed && lessonMarkup && !answer.value) focus(lesson);
+    if (reading || (writing && !changed && lessonMarkup && !answer.value)) focus(lesson);
     else if (writing && !changed) focus(answer);
     else if (result && !changed) get(current === marked ? "mark-result" : "quote").focus();
     else focus(question);
@@ -462,6 +467,12 @@ export function mountCourse(root, host) {
     const opening = session.mode === "load";
     if (session.busy || session.changed || session.mode === "end") return;
     stopListening();
+    if (session.reading) {
+      session.reading = false;
+      session.status = "Marked practice";
+      render();
+      return;
+    }
     const submitting = session.mode === "write";
     const photo = session === marked && submitting ? session.photo : undefined;
     if (submitting && !photo && !answer.value.trim()) {
@@ -560,12 +571,15 @@ export function mountCourse(root, host) {
         session.submitted = undefined;
         session.elapsed = 0;
         session.explained = false;
+        session.reading = !!session.lesson;
         session.placement = grading && result.placement === true;
         session.status = session.placement
           ? "Quick check: answer what you already know. Nothing is taught yet."
-          : grading
-            ? "Marked practice"
-            : "Ungraded self-check";
+          : session.reading
+            ? "Read this first. Next hides it and asks you a question."
+            : grading
+              ? "Marked practice"
+              : "Ungraded self-check";
       }
     } catch {
       session.status = grading

@@ -16,6 +16,8 @@ Open [the same web view](http://127.0.0.1:3000/). It uses the [geometry fixture]
 
 With a model configured, saved courses open on **Marked practice**. Read the disclosure and press **Next** to start. With a connected model, each new question sends a course label and passage. Submitting sends the question, private rubric and answer. Both can incur charges. No model request occurs just because you reopened a saved course. A pending question can be reopened. Open the corner logo for **Ungraded self-check**, per-topic progress and the exam date. Progress and dates share the local chat history in `.data` by default.
 
+A new topic opens with its course passage on its own; **Next** hides it and asks the question, and **Explain** brings it back.
+
 To try both modes with no key or charges on the same local app, start the scripted geometry provider instead of the server above.
 
 ```sh

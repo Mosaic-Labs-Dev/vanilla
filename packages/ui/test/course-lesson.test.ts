@@ -9,7 +9,7 @@ import { mountCourse } from "../assets/course.mjs";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-it("renders the lesson above the question, then clears it on the next question", async () => {
+it("shows a new topic's lesson before its question, never beside it", async () => {
   const dom = new JSDOM(
     `<!doctype html><html lang="en"><body><main data-course="saved">${courseView.html}</main></body></html>`,
   );
@@ -35,6 +35,8 @@ it("renders the lesson above the question, then clears it on the next question",
     next: async () => ({ token: "e1", prompt: "Example" }),
     compare: async () => ({}),
     practice: async () => turns.shift(),
+    explain: async () => ({ lesson }),
+    moveOn: async () => ({}),
     mark: async () => ({ score: 1, feedback: "", quote: "q", fileName: "L1.pdf", pages: [2] }),
   });
   await settle();
@@ -42,13 +44,31 @@ it("renders the lesson above the question, then clears it on the next question",
   // Opening the course switches to marked practice; the first Next asks for a question.
   get("next").click();
   await settle();
-  expect(get("question").textContent).toBe("First");
+  expect(get("question").hidden).toBe(true);
+  expect(get("response").hidden).toBe(true);
+  expect(get("explain").hidden).toBe(true);
   expect(get("lesson").hidden).toBe(false);
   expect(get("lesson").querySelector("h2").textContent).toBe("New topic: Area");
   expect(get("lesson").querySelector(".vanilla-maths")).not.toBeNull();
   expect(get("lesson").querySelector("b")).toBeNull();
   expect(get("lesson").textContent).toContain("L1.pdf · p. 2");
   expect(window.document.activeElement).toBe(get("lesson"));
+
+  // Next hides the lesson and asks the question, without submitting anything.
+  get("next").click();
+  await settle();
+  expect(get("question").hidden).toBe(false);
+  expect(get("question").textContent).toBe("First");
+  expect(get("lesson").hidden).toBe(true);
+  expect(get("lesson").childNodes.length).toBe(0);
+  expect(window.document.activeElement).toBe(get("answer"));
+  expect(turns).toHaveLength(1);
+
+  // Explain brings the lesson back when it's needed.
+  get("explain").click();
+  await settle();
+  expect(get("lesson").hidden).toBe(false);
+  expect(get("question").hidden).toBe(false);
 
   get("answer").value = "6";
   get("next").click();
