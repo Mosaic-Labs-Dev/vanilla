@@ -41,6 +41,11 @@ export interface ExplanationRecord {
   movedOnAt: Date | null;
   timeSpentMs: number | null;
 }
+/** A question the learner has answered on a topic, and whether it earned full marks. */
+export interface AskedQuestion {
+  prompt: string;
+  answeredInFull: boolean;
+}
 type Result = { answer: string; score: number; feedback: string; itemId: string };
 
 export class PracticeConflict extends Error {}
@@ -172,6 +177,26 @@ export class PracticeStore {
         ...(kind ? { kind } : {}),
       };
     });
+  }
+
+  /**
+   * The answered questions on one topic, oldest first, so the next one can
+   * differ from them (ADR-0168). The learner's answers are left out. A chat
+   * brief is an instruction to the chat model, not a question the learner saw:
+   * its criteria are the topic's passage itself, `passage`, so it is left out.
+   */
+  asked(itemId: string, passage: string): AskedQuestion[] {
+    return this.db
+      .prepare(
+        `SELECT q.prompt, m.score
+         ${completed}
+         JOIN questions q ON q.learner_id = p.learner_id AND q.id = p.question_id
+         JOIN answers a ON a.learner_id = p.learner_id AND a.id = p.answer_id
+         WHERE p.learner_id = ? AND p.course_digest = ? AND r.item_id = ? AND r.criteria <> ?
+         ORDER BY COALESCE(p.answered_at, a.created_at), p.position`,
+      )
+      .all(this.learnerId, this.course, itemId, passage)
+      .map((row) => ({ prompt: row.prompt as string, answeredInFull: row.score === 1 }));
   }
 
   /** Server only. Rebuild the v1 spec (A12) in a single snapshot. */

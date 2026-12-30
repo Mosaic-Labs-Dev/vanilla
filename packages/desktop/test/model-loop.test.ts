@@ -142,7 +142,7 @@ it("runs a study session with the network blocked except the chosen provider", a
     JSON.stringify({
       parts: [{ itemId: "target", score: 1, feedback: "Right.", markingConfidence: 0.9 }],
     }),
-    draft("What is the area of a 5 m by 1 m rectangle?"),
+    draft("A rectangle has an area of 10 m² and is 5 m long. Work out its width."),
   ];
   const provider: { method: string; url: string; auth: string | null }[] = [];
   // The only network the main process has: a stand-in for api.openai.com.
@@ -204,7 +204,7 @@ it("runs a study session with the network blocked except the chosen provider", a
   expect(marked.status).toBe(200);
   expect(await marked.json()).toMatchObject({ score: 1 });
   const next = (await (await post("practice")).json()) as { prompt: string };
-  expect(next.prompt).toContain("5 m by 1 m");
+  expect(next.prompt).toContain("Work out its width");
 
   expect(blocked).toEqual([]);
   expect(provider.map((r) => `${r.method} ${r.url}`)).toEqual([

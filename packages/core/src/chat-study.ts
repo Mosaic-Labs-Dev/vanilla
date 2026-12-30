@@ -5,6 +5,7 @@
 import { answerTimeOrNull } from "./answer-time.js";
 import type { DatabaseSync } from "node:sqlite";
 import { ChatStopRule, type StopSuggestion } from "./chat-stop.js";
+import { courseExams, examInputs } from "./course-exams.js";
 import { courseProgress, type ItemStanding } from "./course-progress.js";
 import { wordCount } from "./model/explanation-reading.js";
 import { helpSignals, PracticeConflict, PracticeStore } from "./db/practice-store.js";
@@ -17,7 +18,6 @@ import { markInCode } from "./marking/code.js";
 import type { MarkingResult } from "./marking/result.js";
 import { QuestionSpec } from "./queue/types.js";
 import { containsMarkingField } from "./queue/visible.js";
-import { examTerms } from "./selector/exams.js";
 import { learnerBeliefs, pickPracticeItem, practiceCourse } from "./selector/practice-pick.js";
 import type { Candidate } from "./selector/score.js";
 import { pickStretchPart, type StretchPart } from "./selector/stretch.js";
@@ -143,21 +143,6 @@ export interface PastAttempt extends ChatMark {
   answeredOn: string;
 }
 
-/** One exam the course counts towards (ADR-0056). */
-export interface CourseExam {
-  /** The learner's name for it; null for a date saved without a name. */
-  name: string | null;
-  /** YYYY-MM-DD */
-  date: string;
-  /** How much it counts; null uses the default (C45). */
-  importance: number | null;
-}
-
-/** An exam's date as the selector reads it: 09:00 UTC on the day. */
-function examDay(date: string): Date {
-  return new Date(`${date}T09:00:00Z`);
-}
-
 /** One item's standing, for the learner to see. */
 export interface TopicProgress {
   topic: string;
@@ -193,32 +178,7 @@ export async function openChatStudy(
     const learner = log.localLearner();
     const digest = practiceSnapshot(data);
     const store = new PracticeStore(db, learner, digest);
-    const row = db
-      .prepare(
-        `SELECT exam_date FROM exam_dates WHERE learner_id = ? AND course_digest = ?
-         ORDER BY created_at DESC, id DESC LIMIT 1`,
-      )
-      .get(learner, digest);
-    const examDate = typeof row?.exam_date === "string" ? row.exam_date : data.learner.examDate;
-    // Named exams: the latest row per name counts (migration 0074).
-    const named = new Map<string, CourseExam>();
-    for (const r of db
-      .prepare(
-        `SELECT name, exam_date, importance FROM course_exams
-         WHERE learner_id = ? AND course_digest = ? ORDER BY created_at, id`,
-      )
-      .all(learner, digest)) {
-      const name = String(r.name);
-      named.set(name, {
-        name,
-        date: String(r.exam_date),
-        importance: typeof r.importance === "number" ? r.importance : null,
-      });
-    }
-    const exams: CourseExam[] = [
-      ...(examDate ? [{ name: null, date: examDate, importance: null }] : []),
-      ...named.values(),
-    ];
+    const { examDate, exams } = courseExams(db, learner, digest, data.learner.examDate);
     const studentTunables = tunables.forStudent(data.learner.tunableOverrides);
     return {
       digest,
@@ -292,30 +252,6 @@ export async function openChatStudy(
     return outcome.status === "marked" ? outcome.result : undefined;
   }
 
-  /**
-   * The selector's exam inputs. One exam keeps the single exam date; with
-   * several, each is scored with its importance (ADR-0056) and the nearest
-   * upcoming one is the date the stop rule reads.
-   */
-  function examsFor(
-    c: Course,
-    now: Date,
-  ): { examDate?: Date; exams?: ReturnType<typeof examTerms> } {
-    if (c.exams.length === 0) return {};
-    if (c.exams.length === 1) return { examDate: examDay(c.exams[0]!.date) };
-    const terms = examTerms(
-      c.exams.map((e) => ({
-        date: examDay(e.date),
-        ...(e.importance === null ? {} : { importance: e.importance }),
-      })),
-      c.tunables,
-    );
-    const upcoming = terms
-      .map((t) => t.date)
-      .filter((d) => d.getTime() > now.getTime())
-      .sort((a, b) => a.getTime() - b.getTime());
-    return { ...(upcoming[0] ? { examDate: upcoming[0] } : {}), exams: terms };
-  }
   /** The next placement item, while the placement test runs (ADR-0147). */
   function placementNextFor(
     c: Course,
@@ -413,7 +349,12 @@ export async function openChatStudy(
         );
         const part = result.parts[0]!;
         if (inCode) codeMark = part;
-        c.stop.answered(pending.token, part.score, now);
+        c.stop.answered(
+          pending.token,
+          part.score,
+          now,
+          elapsed === null ? undefined : { answering: elapsed },
+        );
         marked = true;
         pending = undefined;
       }
@@ -486,7 +427,7 @@ export async function openChatStudy(
         }
         if (!pending) {
           let candidates: readonly Candidate[] = [];
-          const { examDate, exams } = examsFor(c, now);
+          const { examDate, exams } = examInputs(c.exams, now, c.tunables);
           const pick = pickPracticeItem({
             items: c.items,
             edges: c.data.map.edges,
