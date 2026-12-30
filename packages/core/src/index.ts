@@ -247,6 +247,13 @@ export {
   type MarkRequest,
   type PanelQuestion,
 } from "./chat-panel.js";
+export {
+  openExamPractice,
+  type ExamOverview,
+  type ExamResult,
+  type ExamScore,
+  type ExamSitting,
+} from "./exam-practice.js";
 export { stopMessage, type StopSuggestion } from "./chat-stop.js";
 export {
   buildCoursePass,
