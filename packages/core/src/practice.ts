@@ -271,10 +271,10 @@ export async function openPractice(
      */
     async next(now = new Date(), carryOn = false) {
       await verify();
+      stop.touch(now);
       if (carryOn) stop.carryOn();
       let current = store.pending();
       if (!current) {
-        stop.start(now);
         const history = store.history();
         const check = placementNext(scope, items, edges, history, tunables);
         if (check) {
@@ -378,6 +378,7 @@ export async function openPractice(
       responseTimeMs: number,
       photo?: LlmImage,
       now = new Date(),
+      idleMs = 0,
     ) {
       let stopSuggestion: StopSuggestion | undefined;
       if (photo) {
@@ -417,7 +418,7 @@ export async function openPractice(
         const lessonShown =
           !current.placement && !store.history().some((h) => h.itemId === itemId && !h.kind);
         result = store.save(token, answer, responseTimeMs, mark, helpSignals(lessonShown));
-        stop.answered(token, result.score, now);
+        stop.answered(token, result.score, now, { answering: responseTimeMs, idle: idleMs });
         // After each marked answer the stop rule may suggest stopping (ADR-0054).
         const following = nextItem(
           data,

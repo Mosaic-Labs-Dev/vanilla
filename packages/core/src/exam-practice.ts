@@ -25,6 +25,7 @@ import { containsMarkingField } from "./queue/visible.js";
 import { practiceCourse } from "./selector/practice-pick.js";
 import { DEFAULT_COURSE } from "./store/course-name.js";
 import type { StudentData } from "./store/store.js";
+import { ChatStopRule } from "./chat-stop.js";
 import type { Tunables } from "./tunables/tunables.js";
 
 /** A question being sat. It never carries the rubric. */
@@ -254,6 +255,8 @@ export async function openExamPractice(
   const tunables = defaults.forStudent(data.learner.tunableOverrides);
   const learner = new TutorLog(db).localLearner();
   const store = new ExamStore(db, learner, digest);
+  // Sitting a question is work too, so practice after it knows about it (ADR-0170).
+  const session = new ChatStopRule(db, learner, digest, tunables);
   const papers = new MapStore(db, learner, name).paperParts();
   const layouts = examLayouts(papers);
   const items = data.map.items.filter(sourced);
@@ -315,11 +318,13 @@ export async function openExamPractice(
       await verify();
       const raced = store.open();
       const at = now();
+      session.touch(at);
       return sitting(raced ?? store.start(spec, timeLimit, at), at);
     },
     /** Keeps the answers so far, so closing the app loses nothing. */
-    save(token: string, answers: readonly string[]): void {
+    save(token: string, answers: readonly string[], now = new Date()): void {
       const exam = opened(token);
+      session.touch(now);
       store.saveAnswers(exam.id, checked(exam, answers));
     },
     /**
@@ -332,6 +337,7 @@ export async function openExamPractice(
       if (!exam.submittedAt) {
         store.saveAnswers(exam.id, checked(exam, answers));
         store.submit(exam.id, now);
+        session.touch(now);
         exam = opened(token);
       }
       const { spec, answers: given } = exam;

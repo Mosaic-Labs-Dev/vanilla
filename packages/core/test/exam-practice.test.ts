@@ -260,6 +260,15 @@ describe("handing in", () => {
   });
 });
 
+it("counts sitting a question as work in the study session", async () => {
+  const exam = await open(new FakeLlm([GOOD, mark([1]), mark([0, 1])]));
+  const { token } = await exam.start(null, () => t0);
+  exam.save(token, ["6 cm²", ""], later(4));
+  await exam.handIn(token, ["6 cm²", "3 layers"], later(8));
+  const { focus } = db.prepare("SELECT focus FROM chat_study_sessions").get()!;
+  expect(focus).toBeCloseTo(Math.exp(-8 / (await loadTunables()).number("B14")));
+});
+
 it("reads a layout only from questions whose parts all have printed marks", () => {
   const paper = (parts: [string, number | null][]) =>
     ({ parts: parts.map(([question, marks]) => ({ question, marks })) }) as never;

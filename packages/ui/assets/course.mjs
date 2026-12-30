@@ -30,6 +30,7 @@ export function mountCourse(root, host) {
   const marked = { mode: "consent", prompt: "Marked practice" };
   let current = review;
   let startedAt;
+  let lastActive = 0;
   let stopSpeech;
   let timer;
   let soundTimer;
@@ -439,9 +440,21 @@ export function mountCourse(root, host) {
     render();
   }
 
+  // The longest quiet stretch with a question open: a long one is time away.
+  // Not sent with a photo: working on paper is quiet too.
+  function noteActivity() {
+    const now = win.performance.now();
+    if (startedAt !== undefined)
+      marked.idle = Math.max(marked.idle ?? 0, now - Math.max(lastActive, startedAt));
+    lastActive = now;
+  }
+  for (const type of ["keydown", "input", "pointerdown", "pointermove", "wheel"])
+    listen(doc, type, noteActivity);
+
   // Count time with the marked question open, excluding other modes and provider waits.
   function saveDraft() {
     if (current.mode !== "write") return;
+    noteActivity();
     current.draft = answer.value;
     if (startedAt !== undefined) {
       marked.elapsed += win.performance.now() - startedAt;
@@ -489,11 +502,11 @@ export function mountCourse(root, host) {
         // Repeating the same submission after a lost reply preserves its original timing.
         const sent = photo ? photo : draft;
         if (session.submitted?.answer !== sent) {
-          session.submitted = { answer: sent, elapsed: session.elapsed };
+          session.submitted = { answer: sent, elapsed: session.elapsed, idle: session.idle ?? 0 };
         }
         result = photo
           ? await host.markPhoto(token, await photoData(photo), session.submitted.elapsed)
-          : await host.mark(token, draft, session.submitted.elapsed);
+          : await host.mark(token, draft, session.submitted.elapsed, session.submitted.idle);
       } else if (grading) {
         // Time on feedback (B18): from the mark first shown until the learner continues.
         if (session.feedbackShownAt !== undefined && token && host.feedbackTime) {
@@ -559,6 +572,7 @@ export function mountCourse(root, host) {
         session.result = undefined;
         session.submitted = undefined;
         session.elapsed = 0;
+        session.idle = 0;
         session.explained = false;
         session.placement = grading && result.placement === true;
         session.status = session.placement

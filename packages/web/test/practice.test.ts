@@ -457,8 +457,10 @@ it("suggests a break after a long answer and not again once the learner carries 
     expect(quick).not.toHaveProperty("stopSuggestion");
     const second = (await (await s.post()).json()) as { token: string };
     // An hour on this answer: a break now gives more than carrying on.
-    vi.setSystemTime(Date.now() + 60 * 60_000);
-    const slow = (await (await s.post(reply(second.token), "mark")).json()) as {
+    const hour = 60 * 60_000;
+    vi.setSystemTime(Date.now() + hour);
+    const timed = { ...reply(second.token), responseTimeMs: hour };
+    const slow = (await (await s.post(timed, "mark")).json()) as {
       stopSuggestion?: object;
     };
     expect(slow.stopSuggestion).toMatchObject({ reason: "break" });
@@ -472,6 +474,38 @@ it("suggests a break after a long answer and not again once the learner carries 
     vi.useRealTimers();
   }
 });
+it("does not count a question left waiting overnight as work", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const s = await setup(new FakeLlm([draft("First"), mark(1)]));
+    const first = (await (await s.post()).json()) as { token: string };
+    vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
+    const marked = await (await s.post(reply(first.token), "mark")).json();
+    expect(marked).toMatchObject({ score: 1 });
+    expect(marked).not.toHaveProperty("stopSuggestion");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("takes an idle stretch out of a long answer, and refuses one longer than the answer", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const s = await setup(new FakeLlm([draft("First"), mark(1)]));
+    const first = (await (await s.post()).json()) as { token: string };
+    const hour = 60 * 60_000;
+    vi.setSystemTime(Date.now() + hour);
+    const timed = { ...reply(first.token), responseTimeMs: hour };
+    for (const idleMs of [hour + 1, -1, "1"])
+      expect((await s.post({ ...timed, idleMs }, "mark")).status).toBe(400);
+    const marked = await (await s.post({ ...timed, idleMs: hour - 60_000 }, "mark")).json();
+    expect(marked).toMatchObject({ score: 1 });
+    expect(marked).not.toHaveProperty("stopSuggestion");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("explains the topic without the answer, and moving on is a recorded skip, not a wrong answer", async () => {
   const llm = new FakeLlm([draft("First"), draft("Second")]);
   const s = await setup(llm);

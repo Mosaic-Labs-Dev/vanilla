@@ -349,7 +349,12 @@ export async function openChatStudy(
         );
         const part = result.parts[0]!;
         if (inCode) codeMark = part;
-        c.stop.answered(pending.token, part.score, now);
+        c.stop.answered(
+          pending.token,
+          part.score,
+          now,
+          elapsed === null ? undefined : { answering: elapsed },
+        );
         marked = true;
         pending = undefined;
       }

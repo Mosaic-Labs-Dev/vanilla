@@ -135,8 +135,8 @@ export function coursePage(
                   moveOn: (token) => post("move-on", { consent: true, token }),
                   feedbackTime: (token, feedbackTimeMs) =>
                     post("feedback-time", { consent: true, token, feedbackTimeMs }),
-                  mark: (token, answer, responseTimeMs) =>
-                    post("mark", { consent: true, token, answer, responseTimeMs }),
+                  mark: (token, answer, responseTimeMs, idleMs) =>
+                    post("mark", { consent: true, token, answer, responseTimeMs, idleMs }),
                   // The photo goes to the student's own model for marking only (#705).
                   markPhoto: (token, photo, responseTimeMs) =>
                     post("mark", { consent: true, token, answer: "", responseTimeMs, photo }),
