@@ -4,14 +4,14 @@
 // past are kept in SQLite (migration 0072).
 //
 // A chat session starts when the study loop is opened with nothing to save
-// (the study panel's first question, ADR-0162). Each answer counts its time
-// from the brief (or from the start of the session, for a brief left waiting
-// from an earlier one) to the mark as work, and focus starts at 1 for the
-// session (ADR-0060).
+// (the study panel's first question, ADR-0162). The apps start one after a
+// break. Focus (ADR-0060) carries on from question to question and session to
+// session: time between two requests counts as work, or as rest when it is at
+// least as long as the default break (C52, ADR-0170).
 
 import type { DatabaseSync } from "node:sqlite";
 import { utcNow, uuidv7 } from "./db/ids.js";
-import { focusAfterWork } from "./selector/pacing.js";
+import { focusAfterRest, focusAfterWork, type FocusSettings } from "./selector/pacing.js";
 import type { Candidate } from "./selector/score.js";
 import {
   carryOn,
@@ -49,6 +49,17 @@ interface SessionRow {
   suggestion: SessionStopReason | null;
   worth: number | null;
   worthDay: string | null;
+  /** Focus when the learner was last seen, 0 to 1. */
+  focus: number;
+  seenAt: string | null;
+}
+
+/** Time on a question as the app measured it, in milliseconds. */
+export interface MeasuredTime {
+  /** With the question open. */
+  answering: number;
+  /** The longest part of that with no typing, pointer or scrolling. */
+  idle?: number;
 }
 
 const MS_PER_MINUTE = 60_000;
@@ -78,19 +89,37 @@ export class ChatStopRule {
   ) {}
 
   /**
+   * The learner is here: counts the time since they were last seen as work, or
+   * as a break, which starts a new session.
+   */
+  touch(at: Date): void {
+    const session = this.current();
+    if (!session) return this.start(at);
+    const minutes = minutesSince(session.seenAt, at);
+    const settings = stopRuleSettingsFromTunables(this.tunables).focus;
+    if (isBreak(minutes, settings)) return this.start(at);
+    const focus = focusAfter(session.focus, minutes, settings);
+    this.update(session.id, { ...session, focus, seenAt: at.toISOString() });
+  }
+
+  /**
    * Starts a new session. A prediction for a question still waiting carries
    * over, with its time counted from now.
    */
   start(at: Date): void {
     const previous = this.current();
+    const settings = stopRuleSettingsFromTunables(this.tunables).focus;
+    const focus = previous
+      ? focusAfter(previous.focus, minutesSince(previous.seenAt, at), settings)
+      : 1;
     const pending = previous?.pending ? { ...previous.pending, since: at.toISOString() } : null;
     const now = utcNow();
     this.db
       .prepare(
         `INSERT INTO chat_study_sessions
            (id, learner_id, course_digest, started_at, answers, pending, carried_on_past,
-            suggestion, worth, worth_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, '[]', ?, '[]', NULL, ?, ?, ?, ?)`,
+            suggestion, worth, worth_day, focus, seen_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, '[]', ?, '[]', NULL, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         uuidv7(),
@@ -100,6 +129,8 @@ export class ChatStopRule {
         pending ? JSON.stringify(pending) : null,
         previous?.worth ?? null,
         previous?.worthDay ?? null,
+        focus,
+        at.toISOString(),
         now,
         now,
       );
@@ -131,18 +162,39 @@ export class ChatStopRule {
     });
   }
 
-  /** Adds an answer to the session, when its question had a prediction. */
-  answered(token: string, score: number, at: Date): void {
+  /**
+   * Adds an answer to the session, when its question had a prediction.
+   * Without a measured time, all the time since the question counts as work.
+   */
+  answered(token: string, score: number, at: Date, measured?: MeasuredTime): void {
     const session = this.current();
-    if (!session?.pending || session.pending.token !== token) return;
-    const elapsedMs = Math.max(0, at.getTime() - Date.parse(session.pending.since));
+    if (!session) return;
+    const settings = stopRuleSettingsFromTunables(this.tunables).focus;
+    const since = minutesSince(session.seenAt, at);
+    let { focus } = session;
+    let minutes: number;
+    if (measured) {
+      const answering = measured.answering / MS_PER_MINUTE;
+      const idle = (measured.idle ?? 0) / MS_PER_MINUTE;
+      const away = isBreak(idle, settings) ? idle : 0;
+      minutes = Math.max(0, answering - away);
+      // The rest is reading a lesson, waiting for the model, or being away.
+      focus = focusAfter(focus, Math.max(0, since - answering), settings);
+      focus = focusAfter(focus, away, settings);
+      focus = focusAfterWork(focus, minutes, settings);
+    } else {
+      minutes = session.pending ? minutesSince(session.pending.since, at) : since;
+      focus = focusAfterWork(focus, since, settings);
+    }
+    const seen = { ...session, focus, seenAt: at.toISOString() };
+    if (session.pending?.token !== token) return this.update(session.id, seen);
     const answer: AnsweredQuestion = {
       correct: score >= 1,
       predictedChance: session.pending.predictedChance,
       predictedMinutes: session.pending.predictedMinutes,
-      minutes: elapsedMs / MS_PER_MINUTE,
+      minutes,
     };
-    this.update(session.id, { ...session, answers: [...session.answers, answer], pending: null });
+    this.update(session.id, { ...seen, answers: [...session.answers, answer], pending: null });
   }
 
   /** Forgets the prediction for a question that was skipped. */
@@ -169,13 +221,12 @@ export class ChatStopRule {
       worth = dayWorthOfAMinute(candidates, now, examDate, settings.studyTime);
       worthDay = today;
     }
-    const minutesSoFar = session.answers.reduce((total, a) => total + a.minutes, 0);
     const baseline = this.baseline(session.id);
     const result = checkSessionStop(
       {
         bestScore: best.score,
         ...(examDate && worth !== null ? { worthOfAMinute: worth } : {}),
-        focus: focusAfterWork(1, minutesSoFar, settings.focus),
+        focus: session.focus,
         answers: session.answers,
         ...(baseline ? { baseline } : {}),
       },
@@ -224,7 +275,7 @@ export class ChatStopRule {
   private current(): SessionRow | undefined {
     const row = this.db
       .prepare(
-        `SELECT id, answers, pending, carried_on_past, suggestion, worth, worth_day
+        `SELECT id, answers, pending, carried_on_past, suggestion, worth, worth_day, focus, seen_at
          FROM chat_study_sessions WHERE learner_id = ? AND course_digest = ?
          ORDER BY started_at DESC, id DESC LIMIT 1`,
       )
@@ -238,6 +289,8 @@ export class ChatStopRule {
       suggestion: isReason(row.suggestion) ? row.suggestion : null,
       worth: typeof row.worth === "number" ? row.worth : null,
       worthDay: typeof row.worth_day === "string" ? row.worth_day : null,
+      focus: row.focus as number,
+      seenAt: typeof row.seen_at === "string" ? row.seen_at : null,
     };
   }
 
@@ -245,7 +298,7 @@ export class ChatStopRule {
     this.db
       .prepare(
         `UPDATE chat_study_sessions SET answers = ?, pending = ?, carried_on_past = ?,
-           suggestion = ?, worth = ?, worth_day = ?, updated_at = ?
+           suggestion = ?, worth = ?, worth_day = ?, focus = ?, seen_at = ?, updated_at = ?
          WHERE id = ? AND learner_id = ?`,
       )
       .run(
@@ -255,11 +308,28 @@ export class ChatStopRule {
         s.suggestion,
         s.worth,
         s.worthDay,
+        s.focus,
+        s.seenAt,
         utcNow(),
         id,
         this.learnerId,
       );
   }
+}
+
+function minutesSince(then: string | null, at: Date): number {
+  return then ? Math.max(0, at.getTime() - Date.parse(then)) / MS_PER_MINUTE : 0;
+}
+
+/** Time away as long as the default break (C52) is taken as one. */
+function isBreak(minutes: number, s: FocusSettings): boolean {
+  return minutes >= s.defaultStretch.rest;
+}
+
+function focusAfter(focus: number, minutes: number, s: FocusSettings): number {
+  return isBreak(minutes, s)
+    ? focusAfterRest(focus, minutes, s)
+    : focusAfterWork(focus, minutes, s);
 }
 
 function parse<T>(value: unknown, fallback: T): T {

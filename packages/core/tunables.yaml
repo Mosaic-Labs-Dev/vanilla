@@ -511,7 +511,7 @@ B16:
 
 C52:
   name: Default work and break minutes before the focus model is fitted
-  description: Minutes of work, then minutes of break (Biwer et al. 2023, 24/6). Team judgement.
+  description: Minutes of work, then minutes of break (Biwer et al. 2023, 24/6). Time away at least as long as the break counts as one (ADR-0170). Team judgement.
   group: C
   type: number-list
   length: 2

@@ -20,6 +20,9 @@ export const courseView = {
   /** Progress through the whole course (ADR-0167). */
   progressModule: asset("progress.mjs"),
   progressCss: asset("progress.css"),
+  /** Exam question mode (ADR-0169). */
+  examModule: asset("exam.mjs"),
+  examCss: asset("exam.css") + "\n" + asset("maths.css"),
   sound: new URL("../assets/still-room.mp3", import.meta.url),
 };
 
