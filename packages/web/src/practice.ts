@@ -122,7 +122,7 @@ export function mountPractice(
       const input: unknown = await c.req.json().catch(() => null);
       const invalid = () => c.text("Invalid practice request.", 400);
       if (!input || typeof input !== "object" || Array.isArray(input)) return invalid();
-      const { consent, token, answer, responseTimeMs, photo, carryOn } = input as Record<
+      const { consent, token, answer, responseTimeMs, idleMs, photo, carryOn } = input as Record<
         string,
         unknown
       >;
@@ -135,9 +135,7 @@ export function mountPractice(
             ? carryOn === undefined
               ? 1
               : 2
-            : photo === undefined
-              ? 4
-              : 5;
+            : 4 + Number(photo !== undefined) + Number(idleMs !== undefined);
       if (consent !== true || Object.keys(input).length !== fields) return invalid();
       if (carryOn !== undefined && carryOn !== true) return invalid();
       const image = photo === undefined ? undefined : photoInput(photo);
@@ -181,11 +179,20 @@ export function mountPractice(
           (image ? answer.trim() !== "" : !answer.trim()) ||
           typeof responseTimeMs !== "number" ||
           !Number.isFinite(responseTimeMs) ||
-          responseTimeMs < 0
+          responseTimeMs < 0 ||
+          (idleMs !== undefined &&
+            !(typeof idleMs === "number" && idleMs >= 0 && idleMs <= responseTimeMs))
         )
           return invalid();
         const practice = await open(c, snapshot);
-        const result = await practice.submit(token, answer, responseTimeMs, image);
+        const result = await practice.submit(
+          token,
+          answer,
+          responseTimeMs,
+          image,
+          new Date(),
+          idleMs,
+        );
         if ("unsupported" in result)
           return c.json({ unsupported: "Your model can't read photos. Type your answer instead." });
         return c.json({

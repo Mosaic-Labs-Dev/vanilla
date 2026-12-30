@@ -441,6 +441,7 @@ body:has([data-course]) {
 [data-course] .photo-status[hidden] {
   display: none;
 }
+[data-course] #course-exam,
 [data-course] #course-progress {
   margin-right: 1rem;
 }

@@ -34,7 +34,7 @@ export interface PracticeTurn {
   answeredAt: Date;
   /**
    * Set when no lesson came before the answer: work imported from before the
-   * app, or a placement question (ADR-0147). Such a turn updates ability and
+   * app or from an exam question (ADR-0169), or a placement question (ADR-0147). Such a turn updates ability and
    * memory from the mark but adds no lesson or practice gain.
    */
   kind?: "import" | "placement";
