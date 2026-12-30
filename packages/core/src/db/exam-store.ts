@@ -6,13 +6,19 @@ import { ExamSpec } from "../questions/exam-question.js";
 import { utcNow, uuidv7 } from "./ids.js";
 import { PracticeConflict } from "./practice-store.js";
 
-export interface StoredExam {
+/** One answer and one marking result per part. */
+export interface ExamAttempt {
+  /** As typed. Blank when the learner left it out. */
+  answers: string[];
+  /** Null until marked, and for a part left blank. */
+  marks: (MarkingResult | null)[];
+}
+
+export interface StoredExam extends ExamAttempt {
   id: string;
   spec: ExamSpec;
-  /** One answer per part, as typed. Blank when the learner left it out. */
-  answers: string[];
-  /** One result per part: null until marked, and for a part left blank. */
-  marks: (MarkingResult | null)[];
+  /** The latest go at changing the answers, once the question is finished. */
+  retry: ExamAttempt | null;
   timeLimitMinutes: number | null;
   /** Set when the learner gave the limit per mark. */
   minutesPerMark: number | null;
@@ -43,6 +49,7 @@ export class ExamStore {
         spec: ExamSpec.parse(JSON.parse(row.spec as string)),
         answers: JSON.parse(row.answers as string) as string[],
         marks: JSON.parse(row.marks as string) as (MarkingResult | null)[],
+        retry: row.retry === null ? null : (JSON.parse(row.retry as string) as ExamAttempt),
         timeLimitMinutes: row.time_limit_minutes as number | null,
         minutesPerMark: row.minutes_per_mark as number | null,
         startedAt: new Date(row.started_at as string),
@@ -54,6 +61,10 @@ export class ExamStore {
   /** The question being sat, or handed in and not fully marked. */
   open(): StoredExam | undefined {
     return this.rows(OPEN)[0];
+  }
+
+  finished(id: string): StoredExam | undefined {
+    return this.rows("finished_at IS NOT NULL").find((exam) => exam.id === id);
   }
 
   /** Every question set on this course, oldest first, including any given up. */
@@ -115,6 +126,16 @@ export class ExamStore {
 
   finish(id: string, now: Date): void {
     this.update(id, "finished_at = ?", [now.toISOString()], "submitted_at IS NOT NULL");
+  }
+
+  saveRetry(id: string, retry: ExamAttempt): void {
+    const { changes } = this.db
+      .prepare(
+        `UPDATE exam_questions SET retry = ?, updated_at = ?
+         WHERE learner_id = ? AND course_digest = ? AND id = ? AND finished_at IS NOT NULL`,
+      )
+      .run(JSON.stringify(retry), utcNow(), this.learnerId, this.course, id);
+    if (changes !== 1) throw new PracticeConflict("The exam question changed");
   }
 
   withdraw(id: string, now: Date): void {

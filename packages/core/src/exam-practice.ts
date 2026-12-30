@@ -4,7 +4,7 @@
 // like any other unaided answer, in marked practice and progress.
 
 import type { DatabaseSync } from "node:sqlite";
-import { ExamStore, type StoredExam } from "./db/exam-store.js";
+import { ExamStore, type ExamAttempt, type StoredExam } from "./db/exam-store.js";
 import { MapStore } from "./db/map-store.js";
 import { PracticeConflict, PracticeStore } from "./db/practice-store.js";
 import { TutorLog } from "./db/tutor-log.js";
@@ -41,8 +41,11 @@ export interface ExamSitting {
 }
 
 export interface ExamResult {
+  token: string;
   stem: string;
   awarded: number;
+  /** The mark for the answers handed in, once some have been changed. */
+  firstAwarded: number | null;
   marks: number;
   minutes: number;
   timeLimitMinutes: number | null;
@@ -52,6 +55,10 @@ export interface ExamResult {
     answer: string;
     awarded: number;
     marks: number;
+    /** False for a changed answer that hasn't been marked yet. */
+    marked: boolean;
+    /** What was handed in, when the answer has changed since. */
+    first: { answer: string; awarded: number } | null;
     /** What each topic's marks were for. Shown only once everything is marked. */
     topics: {
       topic: string;
@@ -69,6 +76,7 @@ export type TimeLimit = number | { perMark: number } | null;
 
 /** One finished question, for the list of earlier results. */
 export interface ExamScore {
+  token: string;
   finishedAt: string;
   awarded: number;
   marks: number;
@@ -99,11 +107,10 @@ const sourced = (item: Item): item is Sourced =>
 const total = (parts: readonly { marks: number }[]) => parts.reduce((n, p) => n + p.marks, 0);
 const share = (mark: MarkingResult | null, itemId: string) =>
   mark?.parts.find((p) => p.itemId === itemId)?.score ?? 0;
-const awardedFor = (exam: StoredExam, part: number) =>
-  exam.spec.parts[part]!.rubric.reduce(
-    (n, r) => n + r.marks * share(exam.marks[part]!, r.itemId),
-    0,
-  );
+const awardedFor = (spec: ExamSpec, { marks }: ExamAttempt, part: number) =>
+  spec.parts[part]!.rubric.reduce((n, r) => n + r.marks * share(marks[part]!, r.itemId), 0);
+const awardedInAll = (spec: ExamSpec, attempt: ExamAttempt) =>
+  spec.parts.reduce((n, _, i) => n + awardedFor(spec, attempt, i), 0);
 const minutesTaken = (exam: StoredExam) =>
   (exam.submittedAt!.getTime() - exam.startedAt.getTime()) / 60_000;
 
@@ -126,30 +133,43 @@ function sitting(exam: StoredExam, now: Date): ExamSitting {
 
 function score(exam: StoredExam) {
   return {
-    awarded: exam.spec.parts.reduce((n, _, i) => n + awardedFor(exam, i), 0),
+    awarded: awardedInAll(exam.spec, exam),
     marks: total(exam.spec.parts),
     minutes: minutesTaken(exam),
   };
 }
 
+/** The latest answers with their marks, and what they first earned if they changed. */
 function resultOf(exam: StoredExam, items: readonly Item[]): ExamResult {
   const label = new Map(items.map((i) => [i.id, i.label]));
+  const { answers, marks: results } = exam.retry ?? exam;
+  const latest = { answers, marks: results };
   return {
     ...score(exam),
+    token: exam.id,
+    awarded: awardedInAll(exam.spec, latest),
+    firstAwarded: answers.some((a, i) => a !== exam.answers[i])
+      ? awardedInAll(exam.spec, exam)
+      : null,
     stem: exam.spec.stem,
     timeLimitMinutes: exam.timeLimitMinutes,
     parts: exam.spec.parts.map((part, i) => ({
       label: partLabel(i),
       prompt: part.prompt,
-      answer: exam.answers[i]!,
-      awarded: awardedFor(exam, i),
+      answer: answers[i]!,
+      awarded: awardedFor(exam.spec, latest, i),
       marks: part.marks,
+      marked: results[i] !== null || !answers[i]!.trim(),
+      first:
+        answers[i] === exam.answers[i]
+          ? null
+          : { answer: exam.answers[i]!, awarded: awardedFor(exam.spec, exam, i) },
       topics: part.rubric.map(({ itemId, marks, criteria }) => ({
         topic: label.get(itemId) ?? "",
         marks,
-        awarded: marks * share(exam.marks[i]!, itemId),
+        awarded: marks * share(results[i]!, itemId),
         criteria,
-        feedback: exam.marks[i]?.parts.find((p) => p.itemId === itemId)?.feedback ?? null,
+        feedback: results[i]?.parts.find((p) => p.itemId === itemId)?.feedback ?? null,
       })),
     })),
   };
@@ -183,6 +203,16 @@ async function markPart(llm: LlmClient, spec: ExamSpec, answers: readonly string
       itemId: part.rubric[Number(mark.itemId.slice("target".length)) - 1]!.itemId,
     })),
   } as MarkingResult;
+}
+
+/** Marks every answered part without a mark, into `marks`. Returns the first failure, if any. */
+async function markRest(llm: LlmClient, spec: ExamSpec, { answers, marks }: ExamAttempt) {
+  const calls = await Promise.allSettled(
+    spec.parts.map(async (_, i) => {
+      if (!marks[i] && answers[i]!.trim()) marks[i] = await markPart(llm, spec, answers, i);
+    }),
+  );
+  return calls.find((call) => call.status === "rejected");
 }
 
 /**
@@ -274,6 +304,27 @@ export async function openExamPractice(
     if (!exam || exam.id !== token) throw new PracticeConflict("The exam question changed");
     return exam;
   }
+  function finished(token: string): StoredExam {
+    const exam = store.finished(token);
+    if (!exam) throw new PracticeConflict("The exam question changed");
+    return exam;
+  }
+  /** Changed answers lose their mark. One changed back to what was handed in gets its first mark. */
+  function revise(token: string, answers: readonly string[]): StoredExam {
+    const exam = finished(token);
+    const before = exam.retry ?? exam;
+    store.saveRetry(token, {
+      answers: [...checked(exam, answers)],
+      marks: answers.map((answer, i) =>
+        answer === exam.answers[i]
+          ? exam.marks[i]!
+          : answer === before.answers[i]
+            ? before.marks[i]!
+            : null,
+      ),
+    });
+    return finished(token);
+  }
   function checked(exam: StoredExam, answers: readonly string[]) {
     if (answers.length !== exam.spec.parts.length) throw new PracticeConflict();
     // SQLite can't keep these unchanged, as in marked practice.
@@ -297,7 +348,11 @@ export async function openExamPractice(
           : (last?.timeLimitMinutes ?? null),
         earlier: all
           .filter((exam) => exam.finishedAt)
-          .map((exam) => ({ finishedAt: exam.finishedAt!.toISOString(), ...score(exam) })),
+          .map((exam) => ({
+            token: exam.id,
+            finishedAt: exam.finishedAt!.toISOString(),
+            ...score(exam),
+          })),
       };
     },
     /** Writes a question and starts its clock. An open question is returned as it is. */
@@ -355,16 +410,9 @@ export async function openExamPractice(
         session.touch(now);
         exam = opened(token);
       }
-      const { spec, answers: given } = exam;
-      const marks = [...exam.marks];
-      const calls = await Promise.allSettled(
-        spec.parts.map(async (_, i) => {
-          if (!marks[i] && given[i]!.trim()) marks[i] = await markPart(llm, spec, given, i);
-        }),
-      );
+      const failed = await markRest(llm, exam.spec, exam);
       await verify();
-      store.saveMarks(exam.id, marks);
-      const failed = calls.find((call) => call.status === "rejected");
+      store.saveMarks(exam.id, exam.marks);
       if (failed) throw failed.reason;
       const done = opened(token);
       const practice = new PracticeStore(db, learner, digest);
@@ -379,6 +427,41 @@ export async function openExamPractice(
         throw error;
       }
       return resultOf(done, data!.map.items);
+    },
+    /** A finished question, with the latest answers and their marks. */
+    result(token: string): ExamResult {
+      return resultOf(finished(token), data!.map.items);
+    },
+    /** Keeps changed answers to a finished question, without marking them. */
+    saveRetry(token: string, answers: readonly string[], now = new Date()): void {
+      session.touch(now);
+      revise(token, answers);
+    },
+    /**
+     * Marks the changed answers to a finished question. The learner has seen
+     * the marking criteria by now, so the first marks stand and the estimates
+     * don't move. If a call fails, the parts already marked are kept.
+     */
+    async markRetry(
+      token: string,
+      answers: readonly string[],
+      now = new Date(),
+    ): Promise<ExamResult> {
+      session.touch(now);
+      const exam = revise(token, answers);
+      const retry = exam.retry!;
+      const failed = await markRest(llm, exam.spec, retry);
+      await verify();
+      // An answer changed while it was being marked keeps no mark.
+      const latest = finished(token).retry!;
+      store.saveRetry(token, {
+        answers: latest.answers,
+        marks: latest.answers.map((a, i) =>
+          a === retry.answers[i] ? retry.marks[i]! : latest.marks[i]!,
+        ),
+      });
+      if (failed) throw failed.reason;
+      return resultOf(finished(token), data!.map.items);
     },
     /** Gives the question up. It is never marked, and its situation isn't set again. */
     giveUp(token: string, now = new Date()): void {

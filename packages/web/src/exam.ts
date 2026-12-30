@@ -80,13 +80,22 @@ export function mountExam(
 ) {
   // Never start a second paid call on a double press.
   let busy = false;
-  for (const action of ["overview", "start", "save", "hand-in", "give-up"] as const) {
+  for (const action of [
+    "overview",
+    "start",
+    "save",
+    "hand-in",
+    "give-up",
+    "result",
+    "save-retry",
+    "retry",
+  ] as const) {
     app.post("/api/course/exam/" + action, async (c) => {
       const input: unknown = await c.req.json().catch(() => null);
       const invalid = () => c.text("Invalid exam request.", 400);
       if (!input || typeof input !== "object" || Array.isArray(input)) return invalid();
       const { token, answers, timeLimit, consent } = input as Record<string, unknown>;
-      const paid = action === "start" || action === "hand-in";
+      const paid = action === "start" || action === "hand-in" || action === "retry";
       if (paid && consent !== true) return invalid();
       if (paid && busy) return c.text("Already working on it.", 503);
       if (paid) busy = true;
@@ -115,7 +124,13 @@ export function mountExam(
           exam.giveUp(token);
           return c.json({ ended: true });
         }
+        if (action === "result") return c.json(resultView(exam.result(token)));
         if (!isAnswers(answers)) return invalid();
+        if (action === "save-retry") {
+          exam.saveRetry(token, answers);
+          return c.json({ saved: true });
+        }
+        if (action === "retry") return c.json(resultView(await exam.markRetry(token, answers)));
         if (action === "save") {
           exam.save(token, answers);
           return c.json({ saved: true });
@@ -158,7 +173,7 @@ export function examPage(name: string) {
           async function post(action, data) {
             const response = await fetch("/api/course/exam/" + action, {
               method: "POST",
-              keepalive: action === "save",
+              keepalive: action.startsWith("save"),
               headers: {
                 "Content-Type": "application/json",
                 "X-Vanilla-Course-Name": root.dataset.name,
@@ -178,6 +193,9 @@ export function examPage(name: string) {
             start: (timeLimit) => post("start", { consent: true, timeLimit }),
             save: (token, answers) => post("save", { token, answers }),
             handIn: (token, answers) => post("hand-in", { consent: true, token, answers }),
+            result: (token) => post("result", { token }),
+            saveRetry: (token, answers) => post("save-retry", { token, answers }),
+            markRetry: (token, answers) => post("retry", { consent: true, token, answers }),
             giveUp: (token) => post("give-up", { token }),
           });
         </script>

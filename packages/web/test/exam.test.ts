@@ -65,7 +65,7 @@ const post = (
 const START = { consent: true, timeLimit: 36 };
 
 it("sets, saves and marks a question without showing the rubric first", async () => {
-  const { app, overview, snapshot } = await setup(new FakeLlm([QUESTION, MARK, MARK]));
+  const { app, overview, snapshot } = await setup(new FakeLlm([QUESTION, MARK, MARK, MARK]));
   expect(await overview.json()).toMatchObject({ available: true, sitting: null });
   const started = await post(app, "start", START, snapshot);
   const body = await started.text();
@@ -95,6 +95,14 @@ it("sets, saves and marks a question without showing the rubric first", async ()
     marks: 3,
     parts: [{ topics: [{ criteria: [SECRET], feedback: ["Right."] }] }, {}],
   });
+
+  const changed = { token, answers: ["6", "8"] };
+  expect((await post(app, "retry", changed, snapshot)).status).toBe(400);
+  expect((await post(app, "save-retry", changed, snapshot)).status).toBe(200);
+  const kept = await (await post(app, "result", { token }, snapshot)).json();
+  expect(kept).toMatchObject({ parts: [{ marked: true }, { answer: "8", marked: false }] });
+  const retried = await post(app, "retry", { consent: true, ...changed }, snapshot);
+  expect(await retried.json()).toMatchObject({ awarded: 3, firstAwarded: 3 });
 });
 
 it("refuses a changed course, another origin, no consent and a bad limit", async () => {

@@ -190,7 +190,7 @@ describe("handing in", () => {
       .get()!;
     expect([score, difficulty]).toEqual([0.5, 0]);
     expect(exam.overview().earlier).toEqual([
-      { finishedAt: later(30).toISOString(), awarded: 2, marks: 3, minutes: 30 },
+      { token, finishedAt: later(30).toISOString(), awarded: 2, marks: 3, minutes: 30 },
     ]);
   });
 
@@ -257,6 +257,56 @@ describe("handing in", () => {
     );
     await practice.endPlacement();
     expect(await practice.next(later(11))).toMatchObject({ prompt: "Something new" });
+  });
+});
+
+describe("changing the answers afterwards", () => {
+  async function finished(...replies: string[]) {
+    const llm = new FakeLlm([GOOD, mark([1]), mark([0, 1]), ...replies]);
+    const exam = await open(llm);
+    const { token } = await exam.start(null, () => t0);
+    await exam.handIn(token, ["6 cm²", "3"], later(10));
+    return { llm, exam, token };
+  }
+
+  it("marks only the changed parts, and leaves the first marks and the estimates alone", async () => {
+    const { llm, exam, token } = await finished(mark([1, 1]));
+    const recorded = () => db.prepare("SELECT * FROM answer_part_marks ORDER BY id").all();
+    const before = recorded();
+    const result = await exam.markRetry(token, ["6 cm²", "12"], later(20));
+    expect(result).toMatchObject({ awarded: 3, firstAwarded: 2, minutes: 10 });
+    expect(result.parts[0]!.first).toBeNull();
+    expect(result.parts[1]).toMatchObject({ answer: "12", first: { answer: "3", awarded: 1 } });
+    expect(llm.requests).toHaveLength(4);
+    expect(recorded()).toEqual(before);
+    expect(exam.overview().earlier).toMatchObject([{ token, awarded: 2 }]);
+    expect(exam.result(token)).toEqual(result);
+
+    // Changing it back brings the first mark back, with no call.
+    expect(await exam.markRetry(token, ["6 cm²", "3"], later(30))).toMatchObject({
+      awarded: 2,
+      firstAwarded: null,
+    });
+    expect(llm.requests).toHaveLength(4);
+  });
+
+  it("keeps changes that aren't marked yet", async () => {
+    const { exam, token } = await finished();
+    exam.saveRetry(token, ["6 cm²", "12"], later(20));
+    expect(exam.result(token).parts.map((p) => [p.answer, p.marked])).toEqual([
+      ["6 cm²", true],
+      ["12", false],
+    ]);
+    await expect(exam.markRetry(token, ["6 cm²", "12"], later(21))).rejects.toThrow();
+    expect(exam.result(token).parts[1]).toMatchObject({ answer: "12", marked: false });
+  });
+
+  it("is refused until the question is finished", async () => {
+    const exam = await open(new FakeLlm([GOOD]));
+    const { token } = await exam.start(null, () => t0);
+    expect(() => exam.result(token)).toThrow();
+    expect(() => exam.saveRetry(token, ["", ""])).toThrow();
+    await expect(exam.markRetry(token, ["", ""])).rejects.toThrow();
   });
 });
 

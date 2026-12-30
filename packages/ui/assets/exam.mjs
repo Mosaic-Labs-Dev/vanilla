@@ -141,17 +141,18 @@ export function mountExam(root, host) {
     );
     if (earlier.length) {
       const list = element("ul");
-      for (const { finishedAt, awarded, marks, minutes } of [...earlier].reverse()) {
+      for (const { token, finishedAt, awarded, marks, minutes } of [...earlier].reverse()) {
         const day = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
           new Date(finishedAt),
         );
-        list.append(
-          element(
-            "li",
-            "",
+        const item = element("li");
+        item.append(
+          button(
             `${day}: ${marksText(awarded)} of ${count(marks, "mark")} in ${count(Math.round(minutes), "minute")}`,
+            () => reopen(token),
           ),
         );
+        list.append(item);
       }
       root.append(element("h2", "", "Earlier questions"), list);
     }
@@ -164,6 +165,52 @@ export function mountExam(root, host) {
     } catch (error) {
       failed(error, "Couldn’t write a question. ", open);
     }
+  }
+
+  /** Saves one at a time, then once more if something was typed meanwhile. */
+  function saver(send, done, failedToSave) {
+    let running;
+    let again = false;
+    async function run() {
+      try {
+        do {
+          again = false;
+          await send();
+        } while (again);
+        done();
+      } catch {
+        failedToSave();
+      } finally {
+        running = undefined;
+      }
+    }
+    return {
+      save() {
+        if (running) again = true;
+        else running = run();
+      },
+      settled: () => running,
+    };
+  }
+
+  /** One part to answer: its title, the question and a box. */
+  function answerPart(part, i, save) {
+    const section = element("section", "exam-part");
+    const title = element("h2", "", `${part.label} `);
+    title.id = `exam-part-${i}`;
+    title.append(element("span", "exam-quiet", count(part.marks, "mark")));
+    const field = element("textarea");
+    field.value = part.answer;
+    field.rows = part.marks;
+    field.spellcheck = false;
+    field.setAttribute("aria-labelledby", title.id);
+    field.addEventListener("input", save);
+    if (i === 0) {
+      field.dataset.key = "a";
+      field.dataset.keyLabel = "Go to your first answer";
+    }
+    section.append(title, prose(part.prompt), field);
+    return { section, field };
   }
 
   function sit(exam) {
@@ -183,50 +230,19 @@ export function mountExam(root, host) {
       }
     }
 
-    const fields = [];
-    const answers = () => fields.map((field) => field.value);
-    // One save at a time, then once more if something was typed meanwhile.
-    let saving = false;
-    let again = false;
-    async function save() {
-      if (saving) {
-        again = true;
-        return;
-      }
-      saving = true;
-      try {
-        do {
-          again = false;
-          await host.save(exam.token, answers());
-        } while (again);
+    const { save } = saver(
+      () => host.save(exam.token, answers()),
+      () => {
         if (!notice.dataset.over) notice.textContent = "";
-      } catch {
+      },
+      () => {
         notice.textContent = "Your latest answer isn’t saved yet. Keep this page open.";
         delete notice.dataset.over;
-      } finally {
-        saving = false;
-      }
-    }
-
-    const parts = exam.parts.map((part, i) => {
-      const section = element("section", "exam-part");
-      const title = element("h2", "", `${part.label} `);
-      title.id = `exam-part-${i}`;
-      title.append(element("span", "exam-quiet", count(part.marks, "mark")));
-      const field = element("textarea");
-      field.value = part.answer;
-      field.rows = part.marks;
-      field.spellcheck = false;
-      field.setAttribute("aria-labelledby", title.id);
-      field.addEventListener("input", save);
-      if (i === 0) {
-        field.dataset.key = "a";
-        field.dataset.keyLabel = "Go to your first answer";
-      }
-      fields.push(field);
-      section.append(title, prose(part.prompt), field);
-      return section;
-    });
+      },
+    );
+    const parts = exam.parts.map((part, i) => answerPart(part, i, save));
+    const fields = parts.map((part) => part.field);
+    const answers = () => fields.map((field) => field.value);
 
     const actions = element("p", "exam-actions");
     actions.append(
@@ -237,7 +253,7 @@ export function mountExam(root, host) {
           const names = blank.map((part) => part.label).join(", ");
           if (
             blank.length &&
-            !view.confirm(`Left blank: ${names}. Hand in anyway? You can’t change answers after.`)
+            !view.confirm(`Left blank: ${names}. Hand in anyway? This mark is final.`)
           )
             return;
           void handIn(exam.token, answers());
@@ -255,7 +271,7 @@ export function mountExam(root, host) {
         }
       }),
     );
-    show(time, prose(exam.stem), ...parts, notice, actions);
+    show(time, prose(exam.stem), ...parts.map((part) => part.section), notice, actions);
     tick();
     timer = view.setInterval(tick, 1000);
     fields[0].focus({ preventScroll: true });
@@ -284,6 +300,105 @@ export function mountExam(root, host) {
     }
   }
 
+  async function reopen(token) {
+    waiting("Loading…");
+    try {
+      const exam = await host.result(token);
+      if (exam.parts.every((part) => part.marked)) result(exam);
+      else revise(exam);
+    } catch (error) {
+      failed(error, "Couldn’t open this question. ", () => reopen(token));
+    }
+  }
+
+  /** What was said about one part, by topic. */
+  function comments(part) {
+    return part.topics.flatMap((topic) => {
+      const answer = element("details");
+      answer.append(element("summary", "", "What earns the marks"), prose(topic.criteria));
+      return [
+        element(
+          "h3",
+          "",
+          part.marked
+            ? `${topic.topic}: ${marksText(topic.awarded)} of ${marksText(topic.marks)}`
+            : `${topic.topic}: ${count(topic.marks, "mark")}`,
+        ),
+        ...(topic.feedback ? [prose(topic.feedback)] : []),
+        answer,
+      ];
+    });
+  }
+
+  /** Change the answers to a finished question. The comments start closed, to try from memory. */
+  function revise(exam) {
+    const notice = element("p", "exam-quiet");
+    notice.setAttribute("role", "status");
+    let edited = false;
+    const saving = saver(
+      () => host.saveRetry(exam.token, answers()),
+      () => (notice.textContent = ""),
+      () => (notice.textContent = "Your latest change isn’t saved yet. Keep this page open."),
+    );
+    const parts = exam.parts.map((part, i) => {
+      const { section, field } = answerPart(part, i, () => {
+        edited = true;
+        saving.save();
+      });
+      const help = element("details");
+      help.append(
+        element(
+          "summary",
+          "",
+          part.marked
+            ? `Last mark: ${marksText(part.awarded)} of ${marksText(part.marks)}. Show comments`
+            : "Not marked yet. Show what earns the marks",
+        ),
+        ...comments(part),
+      );
+      section.append(help);
+      return { section, field };
+    });
+    const answers = () => parts.map((part) => part.field.value);
+    async function mark() {
+      const given = answers();
+      if (!edited && exam.parts.every((part) => part.marked)) {
+        notice.textContent = "Change an answer first.";
+        return;
+      }
+      waiting("Marking your changes…");
+      try {
+        await saving.settled();
+        result(await host.markRetry(exam.token, given));
+      } catch (error) {
+        failed(error, "Couldn’t finish marking. ", () =>
+          revise({
+            ...exam,
+            parts: exam.parts.map((part, i) => ({
+              ...part,
+              answer: given[i],
+              marked: part.marked && part.answer === given[i],
+            })),
+          }),
+        );
+      }
+    }
+    const actions = element("p", "exam-actions");
+    actions.append(button("Mark my changes", mark, "h"), button("Back to all questions", open));
+    show(
+      element(
+        "p",
+        "",
+        "Change any answer, then have the changed parts marked again. Your first mark stays, and this doesn’t affect your progress.",
+      ),
+      prose(exam.stem),
+      ...parts.map((part) => part.section),
+      notice,
+      actions,
+    );
+    parts[0].field.focus({ preventScroll: true });
+  }
+
   function result(exam) {
     const headline = element("p", "exam-headline");
     headline.tabIndex = -1;
@@ -293,6 +408,9 @@ export function mountExam(root, host) {
     );
     const limit = exam.timeLimitMinutes;
     const time =
+      (exam.firstAwarded === null
+        ? ""
+        : `Your first mark was ${marksText(exam.firstAwarded)} of ${marksText(exam.marks)}. `) +
       `You took ${count(Math.round(exam.minutes), "minute")}` +
       (limit === null ? "." : `, with a limit of ${marksText(limit)}.`);
     const parts = exam.parts.map((part) => {
@@ -307,21 +425,24 @@ export function mountExam(root, host) {
           ? element("pre", "exam-answer", part.answer)
           : element("p", "exam-quiet", "Left blank"),
       );
-      for (const topic of part.topics) {
-        section.append(
-          element(
-            "h3",
-            "",
-            `${topic.topic}: ${marksText(topic.awarded)} of ${marksText(topic.marks)}`,
-          ),
+      if (part.first) {
+        const first = element("details");
+        first.append(
+          element("summary", "", `Your first answer: ${marksText(part.first.awarded)}`),
+          part.first.answer.trim()
+            ? element("pre", "exam-answer", part.first.answer)
+            : element("p", "exam-quiet", "Left blank"),
         );
-        if (topic.feedback) section.append(prose(topic.feedback));
-        const answer = element("details");
-        answer.append(element("summary", "", "What earns the marks"), prose(topic.criteria));
-        section.append(answer);
+        section.append(first);
       }
+      section.append(...comments(part));
       return section;
     });
+    const actions = element("p", "exam-actions");
+    actions.append(
+      button("Change my answers", () => revise(exam), "r"),
+      button("Done", open, "s"),
+    );
     const stem = element("details");
     stem.append(element("summary", "", "Introduction to the question"), prose(exam.stem));
     show(
@@ -334,7 +455,7 @@ export function mountExam(root, host) {
       ),
       stem,
       ...parts,
-      button("Done", open, "s"),
+      actions,
     );
     headline.focus();
   }

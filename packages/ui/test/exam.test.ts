@@ -16,6 +16,8 @@ const sitting = {
   handedIn: false,
 };
 const result = {
+  token: "one",
+  firstAwarded: null,
   awarded: 1.5,
   marks: 3,
   minutes: 2,
@@ -28,6 +30,8 @@ const result = {
       answer: "<img src=x>",
       awarded: 1.5,
       marks: 3,
+      marked: true,
+      first: null,
       topics: [
         { topic: "Lists", awarded: 1.5, marks: 3, criteria: ["Model"], feedback: ["Nearly."] },
       ],
@@ -158,4 +162,59 @@ it("offers to finish marking after a failed call", async () => {
   await vi.waitFor(() => expect(root.textContent).toContain("aren’t marked yet"));
   press("Finish marking");
   await vi.waitFor(() => expect(root.textContent).toContain("1.5 of 3 marks"));
+});
+
+it("reopens a finished question, and marks answers only once they change", async () => {
+  const improved = {
+    ...result,
+    awarded: 3,
+    firstAwarded: 1.5,
+    parts: [{ ...result.parts[0], awarded: 3, first: { answer: "old", awarded: 1.5 } }],
+  };
+  const markRetry = vi.fn(async (..._: unknown[]) => improved);
+  const saveRetry = vi.fn(async (..._: unknown[]) => {});
+  const earlier = [
+    { token: "one", finishedAt: "2026-12-30T12:00:00Z", awarded: 1.5, marks: 3, minutes: 2 },
+  ];
+  const { root, press, type } = await mount({
+    overview: async () => ({ ...overview, earlier }),
+    result: async () => result,
+    saveRetry,
+    markRetry,
+  });
+  root.querySelector("li button").click();
+  await vi.waitFor(() => expect(root.textContent).toContain("1.5 of 3 marks"));
+  press("Change my answers");
+  // The comments stay closed until asked for.
+  expect(root.querySelector(".exam-part details").open).toBe(false);
+  press("Mark my changes");
+  expect(root.textContent).toContain("Change an answer first.");
+  expect(markRetry).not.toHaveBeenCalled();
+  type(0, "better");
+  expect(saveRetry).toHaveBeenCalledWith("one", ["better"]);
+  press("Mark my changes");
+  await vi.waitFor(() => expect(root.textContent).toContain("Your first mark was 1.5 of 3."));
+  expect(markRetry).toHaveBeenCalledWith("one", ["better"]);
+  expect(root.textContent).toContain("Your first answer: 1.5");
+});
+
+it("keeps the changes on the page when marking them fails", async () => {
+  const { root, press, type } = await mount({
+    overview: async () => ({ ...overview, sitting }),
+    handIn: async () => result,
+    saveRetry: async () => {},
+    markRetry: async () => {
+      throw new Error("offline");
+    },
+  });
+  type(1, "2");
+  press("Hand in");
+  await vi.waitFor(() => expect(root.textContent).toContain("1.5 of 3 marks"));
+  press("Change my answers");
+  type(0, "better");
+  press("Mark my changes");
+  await vi.waitFor(() => expect(root.textContent).toContain("Couldn’t finish marking"));
+  press("Try again");
+  expect(root.querySelector("textarea").value).toBe("better");
+  expect(root.textContent).toContain("Not marked yet");
 });

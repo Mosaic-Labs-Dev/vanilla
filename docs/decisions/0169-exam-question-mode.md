@@ -22,6 +22,8 @@ Marked practice asks one short question on one topic at a time. Many written exa
 7. **Each topic then counts as one unaided answer**, by its share of the marks in the parts that were answered. It isn't given the extra weight of a timed past paper ([C33](../parameters.md#c33)). A blank part scores no marks and leaves its topics' estimates alone.
 8. **One question is open at a time.** Answers are saved as they are typed. A question given up is never marked, and the generator is told not to set it again.
 
+9. **A finished question can be reopened and its answers changed.** Only the changed parts are marked again. The learner has seen the marking criteria by then, so the first marks stand and the retry doesn't count towards the estimates. The latest retry is kept.
+
 ## Alternatives considered
 
 - **Show the course's own past questions:** spoils papers saved for a timed sitting.
@@ -29,15 +31,18 @@ Marked practice asks one short question on one topic at a time. Many written exa
 - **A default time limit:** papers rarely say how long one question should take, and any default would be a guess.
 - **Count a blank part as wrong in the estimates:** it may mean the learner ran out of time.
 
+- **Count a retry in the estimates:** it shows that a correction was understood, not that the topic can be recalled unaided.
+
 ## Consequences
 
 - The question, its difficulty and its marks all come from the learner's model. The mark is an estimate, and nobody has compared it with a human marker. The page says so.
 - A model may still produce something close to a published question it knows. Only full copies of the stored papers are caught.
 - A question costs one long call, and one call for each part answered.
 - The parts of one question share a situation, so their marks are not fully independent evidence.
+- A part that wasn't changed keeps its mark, even when an earlier part it builds on was changed.
 - Answers are typed. Photos of working aren't supported here yet.
 - The MCP app doesn't offer this: the mode needs a model the app can call. The core and the screen are shared for when it can.
-- Migration 0083 adds one table, and 0085 a column to it. To roll back, remove the route. The table can stay.
+- Migration 0083 adds one table, and 0085 and 0086 a column each to it. To roll back, remove the route. The table can stay.
 
 ## Sources
 
