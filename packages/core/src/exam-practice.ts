@@ -64,6 +64,9 @@ export interface ExamResult {
   }[];
 }
 
+/** Minutes for the whole question or for each mark, or no limit. */
+export type TimeLimit = number | { perMark: number } | null;
+
 /** One finished question, for the list of earlier results. */
 export interface ExamScore {
   finishedAt: string;
@@ -76,8 +79,8 @@ export interface ExamOverview {
   /** False when no past paper gives a mark layout. */
   available: boolean;
   sitting: ExamSitting | null;
-  /** The time limit chosen last, in minutes, to offer again. */
-  timeLimit: number | null;
+  /** The time limit chosen last, as it was given, to offer again. */
+  timeLimit: TimeLimit;
   earlier: ExamScore[];
 }
 
@@ -285,18 +288,23 @@ export async function openExamPractice(
     overview(now = new Date()): ExamOverview {
       const all = store.all();
       const current = store.open();
+      const last = all.at(-1);
       return {
         available: layouts.length > 0 && items.length > 0,
         sitting: current ? sitting(current, now) : null,
-        timeLimit: all.at(-1)?.timeLimitMinutes ?? null,
+        timeLimit: last?.minutesPerMark
+          ? { perMark: last.minutesPerMark }
+          : (last?.timeLimitMinutes ?? null),
         earlier: all
           .filter((exam) => exam.finishedAt)
           .map((exam) => ({ finishedAt: exam.finishedAt!.toISOString(), ...score(exam) })),
       };
     },
     /** Writes a question and starts its clock. An open question is returned as it is. */
-    async start(timeLimit: number | null, now = () => new Date()): Promise<ExamSitting> {
-      if (timeLimit !== null && !(Number.isFinite(timeLimit) && timeLimit > 0))
+    async start(timeLimit: TimeLimit, now = () => new Date()): Promise<ExamSitting> {
+      const minutesPerMark = typeof timeLimit === "object" ? (timeLimit?.perMark ?? null) : null;
+      const given = minutesPerMark ?? timeLimit;
+      if (given !== null && !(Number.isFinite(given) && Number(given) > 0))
         throw new PracticeConflict();
       const current = store.open();
       if (current) return sitting(current, now());
@@ -319,7 +327,14 @@ export async function openExamPractice(
       const raced = store.open();
       const at = now();
       session.touch(at);
-      return sitting(raced ?? store.start(spec, timeLimit, at), at);
+      const limit = {
+        minutesPerMark,
+        timeLimitMinutes:
+          typeof timeLimit === "number"
+            ? timeLimit
+            : minutesPerMark && minutesPerMark * total(spec.parts),
+      };
+      return sitting(raced ?? store.start(spec, limit, at), at);
     },
     /** Keeps the answers so far, so closing the app loses nothing. */
     save(token: string, answers: readonly string[], now = new Date()): void {

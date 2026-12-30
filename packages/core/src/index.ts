@@ -253,6 +253,7 @@ export {
   type ExamResult,
   type ExamScore,
   type ExamSitting,
+  type TimeLimit,
 } from "./exam-practice.js";
 export { stopMessage, type StopSuggestion } from "./chat-stop.js";
 export {

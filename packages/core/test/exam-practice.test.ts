@@ -260,6 +260,14 @@ describe("handing in", () => {
   });
 });
 
+it("works out a limit given per mark once the question's marks are known", async () => {
+  const exam = await open(new FakeLlm([GOOD]));
+  await expect(exam.start({ perMark: 0 })).rejects.toThrow();
+  const { marks, timeLimitMinutes } = await exam.start({ perMark: 1.8 }, () => t0);
+  expect(timeLimitMinutes).toBeCloseTo(1.8 * marks);
+  expect(exam.overview(t0).timeLimit).toEqual({ perMark: 1.8 });
+});
+
 it("counts sitting a question as work in the study session", async () => {
   const exam = await open(new FakeLlm([GOOD, mark([1]), mark([0, 1])]));
   const { token } = await exam.start(null, () => t0);

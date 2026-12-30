@@ -8,6 +8,7 @@ import {
   type ExamOverview,
   type ExamResult,
   type ExamSitting,
+  type TimeLimit,
   type LlmClient,
   type Store,
   type Tunables,
@@ -18,9 +19,13 @@ import { html, raw } from "hono/html";
 import { requestedCourse } from "./course.js";
 import { pageKeys, pageTheme } from "./page-theme.js";
 
-/** Minutes, or null for no limit. */
-const isTimeLimit = (value: unknown): value is number | null =>
-  value === null || (typeof value === "number" && Number.isFinite(value) && value > 0);
+/** Minutes in all, `{ perMark }` minutes, or null for no limit. */
+function isTimeLimit(value: unknown): value is TimeLimit {
+  if (value === null) return true;
+  const minutes =
+    typeof value === "object" && "perMark" in value ? (value.perMark as unknown) : value;
+  return typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0;
+}
 
 type Shown = string | { maths: string } | { code: string } | { inlineCode: string };
 

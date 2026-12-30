@@ -14,6 +14,8 @@ export interface StoredExam {
   /** One result per part: null until marked, and for a part left blank. */
   marks: (MarkingResult | null)[];
   timeLimitMinutes: number | null;
+  /** Set when the learner gave the limit per mark. */
+  minutesPerMark: number | null;
   startedAt: Date;
   submittedAt: Date | null;
   finishedAt: Date | null;
@@ -42,6 +44,7 @@ export class ExamStore {
         answers: JSON.parse(row.answers as string) as string[],
         marks: JSON.parse(row.marks as string) as (MarkingResult | null)[],
         timeLimitMinutes: row.time_limit_minutes as number | null,
+        minutesPerMark: row.minutes_per_mark as number | null,
         startedAt: new Date(row.started_at as string),
         submittedAt: date(row.submitted_at),
         finishedAt: date(row.finished_at),
@@ -58,14 +61,18 @@ export class ExamStore {
     return this.rows("TRUE");
   }
 
-  start(spec: ExamSpec, timeLimitMinutes: number | null, now: Date): StoredExam {
+  start(
+    spec: ExamSpec,
+    limit: Pick<StoredExam, "timeLimitMinutes" | "minutesPerMark">,
+    now: Date,
+  ): StoredExam {
     const stamp = now.toISOString();
     const blank = spec.parts.map(() => "");
     this.db
       .prepare(
         `INSERT INTO exam_questions (id, learner_id, course_digest, spec, answers, marks,
-           time_limit_minutes, started_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           time_limit_minutes, minutes_per_mark, started_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         uuidv7(),
@@ -74,7 +81,8 @@ export class ExamStore {
         JSON.stringify(spec),
         JSON.stringify(blank),
         JSON.stringify(spec.parts.map(() => null)),
-        timeLimitMinutes,
+        limit.timeLimitMinutes,
+        limit.minutesPerMark,
         stamp,
         stamp,
         stamp,

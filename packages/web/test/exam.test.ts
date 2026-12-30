@@ -103,7 +103,7 @@ it("refuses a changed course, another origin, no consent and a bad limit", async
   expect((await post(app, "start", START, "old")).status).toBe(409);
   expect((await post(app, "start", START, snapshot, "https://example.com")).status).toBe(403);
   expect((await post(app, "start", { timeLimit: 36 }, snapshot)).status).toBe(400);
-  for (const timeLimit of [0, -1, "36", undefined, {}])
+  for (const timeLimit of [0, -1, "36", undefined, {}, { perMark: 0 }])
     expect((await post(app, "start", { consent: true, timeLimit }, snapshot)).status).toBe(400);
   expect((await post(app, "give-up", { token: "none" }, snapshot)).status).toBe(409);
   expect(llm.requests).toHaveLength(0);

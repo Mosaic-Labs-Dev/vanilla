@@ -17,7 +17,7 @@ Marked practice asks one short question on one topic at a time. Many written exa
 2. **The layout comes from the course's papers.** The number of parts and the marks for each are those of a randomly chosen paper question whose parts all have printed marks. Without one, the mode isn't offered. No total or part count is set by us.
 3. **No paper wording is used.** Only printed marks and the topic weights ([ADR-0059](0059-topic-weights-bayesian-update.md)) reach the generator, so this is an original question and not an isomorph. A draft that contains every word of a paper's part is rejected in code.
 4. **Topics are sampled by the marks they carry**, one per part, with the topics directly linked to them. The generator uses the ones that fit one situation.
-5. **The learner sets the time limit, or none.** The clock keeps running if the app is closed. Reaching the limit is announced and never stops an answer.
+5. **The learner sets the time limit, or none.** It is given for the whole question or per mark, since the marks aren't known until the question appears. The clock keeps running if the app is closed. Reaching the limit is announced and never stops an answer.
 6. **Each part is marked on its own** against a rubric fixed when the question was written ([ADR-0039](0039-per-item-marking.md)), with the earlier answers beside it. If a call fails, the parts already marked are kept.
 7. **Each topic then counts as one unaided answer**, by its share of the marks in the parts that were answered. It isn't given the extra weight of a timed past paper ([C33](../parameters.md#c33)). A blank part scores no marks and leaves its topics' estimates alone.
 8. **One question is open at a time.** Answers are saved as they are typed. A question given up is never marked, and the generator is told not to set it again.
@@ -37,7 +37,7 @@ Marked practice asks one short question on one topic at a time. Many written exa
 - The parts of one question share a situation, so their marks are not fully independent evidence.
 - Answers are typed. Photos of working aren't supported here yet.
 - The MCP app doesn't offer this: the mode needs a model the app can call. The core and the screen are shared for when it can.
-- Migration 0083 adds one table. To roll back, remove the route. The table can stay.
+- Migration 0083 adds one table, and 0085 a column to it. To roll back, remove the route. The table can stay.
 
 ## Sources
 

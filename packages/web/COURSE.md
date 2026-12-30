@@ -14,7 +14,7 @@ Open [the same web view](http://127.0.0.1:3000/). It uses the [geometry fixture]
 
 ## Try an exam question
 
-With a model configured and a past paper in the course, open the corner logo and choose **Exam question**. It writes one original question with its marks laid out as in the papers. Set a time limit in minutes, or leave it blank. The time limit only shows on the clock: it never stops an answer. Answers are saved as they are typed, so the question is still there after a restart, with its clock running. **Hand in** marks every part and shows the marking criteria. The model receives course excerpts, earlier exam questions and the answers, never the wording of a past paper. See [ADR-0169](../../docs/decisions/0169-exam-question-mode.md).
+With a model configured and a past paper in the course, open the corner logo and choose **Exam question**. It writes one original question with its marks laid out as in the papers. Set a time limit, for the whole question or per mark, or leave it blank. The time limit only shows on the clock: it never stops an answer. Answers are saved as they are typed, so the question is still there after a restart, with its clock running. **Hand in** marks every part and shows the marking criteria. The model receives course excerpts, earlier exam questions and the answers, never the wording of a past paper. See [ADR-0169](../../docs/decisions/0169-exam-question-mode.md).
 
 ## Try marked practice
 

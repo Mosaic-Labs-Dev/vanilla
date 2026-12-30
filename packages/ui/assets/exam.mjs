@@ -99,15 +99,32 @@ export function mountExam(root, host) {
     limit.step = "any";
     limit.dataset.key = "l";
     limit.dataset.keyLabel = "Set a time limit";
-    if (timeLimit !== null) limit.value = String(timeLimit);
+    const per = element("select");
+    per.setAttribute("aria-label", "What the time limit covers");
+    for (const [value, text] of [
+      ["question", "for the question"],
+      ["mark", "per mark"],
+    ]) {
+      const option = element("option", "", text);
+      option.value = value;
+      per.append(option);
+    }
+    if (timeLimit !== null) limit.value = String(timeLimit.perMark ?? timeLimit);
+    if (timeLimit?.perMark) per.value = "mark";
+    // 36 minutes for a question must not turn into 36 minutes per mark.
+    per.addEventListener("change", () => {
+      limit.value = "";
+      limit.focus();
+    });
     label.append(limit);
     const start = element("button", "", "Start");
     start.type = "submit";
     start.dataset.key = "s";
-    form.append(label, start);
+    form.append(label, per, start);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
-      void begin(limit.value ? Number(limit.value) : null);
+      const minutes = Number(limit.value);
+      void begin(!limit.value ? null : per.value === "mark" ? { perMark: minutes } : minutes);
     });
     show(
       element(

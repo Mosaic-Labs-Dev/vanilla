@@ -65,6 +65,24 @@ it("starts with the time limit chosen last, or none", async () => {
   expect(start).toHaveBeenCalledWith(null);
 });
 
+it("takes a limit per mark, offers it again, and never carries a total over", async () => {
+  const start = vi.fn(async (_: unknown) => sitting);
+  const { window, root, press } = await mount({ overview: async () => overview, start });
+  const [limit, per] = [root.querySelector("input"), root.querySelector("select")];
+  per.value = "mark";
+  per.dispatchEvent(new window.Event("change"));
+  expect(limit.value).toBe("");
+  limit.value = "1.8";
+  press("Start");
+  await vi.waitFor(() => expect(start).toHaveBeenCalledWith({ perMark: 1.8 }));
+  stop();
+  const again = await mount({
+    overview: async () => ({ ...overview, timeLimit: { perMark: 1.8 } }),
+  });
+  expect(again.root.querySelector("input").value).toBe("1.8");
+  expect(again.root.querySelector("select").value).toBe("mark");
+});
+
 it("says what is missing when no past paper gives a layout", async () => {
   const { root } = await mount({ overview: async () => ({ ...overview, available: false }) });
   expect(root.textContent).toContain("Add a past paper");
