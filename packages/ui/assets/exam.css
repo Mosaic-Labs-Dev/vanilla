@@ -1,0 +1,76 @@
+/* Exam question mode (ADR-0169). */
+main a {
+  color: var(--ink);
+}
+#exam form,
+.exam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+#exam input {
+  width: 5rem;
+}
+.exam-text {
+  white-space: pre-wrap;
+}
+.exam-text pre,
+.exam-answer {
+  margin-block: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 1px solid var(--ink-muted);
+  white-space: pre-wrap;
+}
+.exam-clock {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding-block: 0.5rem;
+  background: var(--paper);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.exam-part {
+  margin-block: 2rem;
+}
+.exam-part textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ink-muted);
+  background: transparent;
+  color: var(--ink);
+  font-family: "Latin Modern Mono", monospace;
+  field-sizing: content;
+  min-height: 5lh;
+  resize: vertical;
+}
+.exam-part h3 {
+  margin-block: 1.25rem 0.25rem;
+  font-size: 1rem;
+}
+.exam-part summary {
+  padding-block: 0.25rem;
+  cursor: pointer;
+}
+.exam-headline {
+  margin-block: 1.5rem 0.75rem;
+  font-size: 1.25rem;
+}
+/* It takes the focus so the mark is read out, but it is not a control. */
+.exam-headline:focus {
+  outline: none;
+}
+.exam-headline strong {
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+  font-weight: normal;
+}
+.exam-quiet {
+  color: var(--ink-muted);
+}
+.exam-part h2 .exam-quiet {
+  font-size: 1rem;
+}

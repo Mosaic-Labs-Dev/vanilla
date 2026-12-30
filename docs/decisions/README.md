@@ -114,6 +114,7 @@ Read these in order to see how the design got to where it is.
 | [0166](0166-course-music-and-its-switch.md) | Loop the course music seamlessly and show its switch on opening | Proposed |
 | [0167](0167-course-progress-page.md) | Show progress through a course by what has been tested | Proposed |
 | [0168](0168-vary-repeated-questions.md) | Ask something new when practice returns to a topic | Proposed |
+| [0169](0169-exam-question-mode.md) | Sit original exam questions laid out like the course's papers | Proposed |
 | [0136](0136-simulated-item-skips.md) | Separate a simulated pass from a wrong answer | Accepted |
 | [0137](0137-selector-controls.md) | Flag changes in matched simulator outcomes for review | Accepted |
 | [0109](0109-skipped-lesson-richness.md) | Use Quick when the learner skips the lesson choice | Proposed (pending human review) |

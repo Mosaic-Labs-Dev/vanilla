@@ -12,6 +12,10 @@ node --conditions=development --import tsx packages/web/test/course-browser.mjs
 
 Open [the same web view](http://127.0.0.1:3000/). It uses the [geometry fixture](../core/test/fixtures/geometry/README.md) with scripted extraction and an in-memory store. No credentials, uploads or saved courses are used. Open [the browser check](http://127.0.0.1:3000/check) to check focus, empty input, long answers, literal text, page references and progression through both examples. Only the test server has this route. Stop it with Ctrl+C.
 
+## Try an exam question
+
+With a model configured and a past paper in the course, open the corner logo and choose **Exam question**. It writes one original question with its marks laid out as in the papers. Set a time limit in minutes, or leave it blank. The time limit only shows on the clock: it never stops an answer. Answers are saved as they are typed, so the question is still there after a restart, with its clock running. **Hand in** marks every part and shows the marking criteria. The model receives course excerpts, earlier exam questions and the answers, never the wording of a past paper. See [ADR-0169](../../docs/decisions/0169-exam-question-mode.md).
+
 ## Try marked practice
 
 With a model configured, saved courses open on **Marked practice**. Read the disclosure and press **Next** to start. With a connected model, each new question sends a course label and passage, and the earlier questions on that topic ([ADR-0168](../../docs/decisions/0168-vary-repeated-questions.md)). Submitting sends the question, private rubric and answer. Both can incur charges. No model request occurs just because you reopened a saved course. A pending question can be reopened. Open the corner logo for **Ungraded self-check**, per-topic progress and the exam date. Progress and dates share the local chat history in `.data` by default.

@@ -13,6 +13,7 @@ The text of each question-generation prompt, one file per version, named
 | `isomorph.v1.txt` | `generateIsomorph`, `prepareIsomorph` (#100) |
 | `style-examples.v1.txt` | Added after `short-answer.v1.txt` when `generateShortAnswer` gets past-paper style examples (#158) |
 | `earlier-questions.v1.txt` | Added to the marked-practice prompt when the learner has already had questions on the topic (ADR-0168) |
+| `exam-question.v1.txt` | `generateExamQuestion`, the multi-part question of exam question mode (ADR-0169) |
 | `eval-reference-answer.v1.txt` | The judge in the model quality evaluation (`runModelEval`, #831). Never shown to a student |
 
 To change a prompt, add the next version's file and point the caller at it.
